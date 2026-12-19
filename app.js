@@ -277,10 +277,18 @@
   $('#bar-go').addEventListener('click', askSurvey);
   if ('IntersectionObserver' in window) new IntersectionObserver(es => es.forEach(e => { svVisible = e.isIntersecting; updBar(); }), {rootMargin: '-35% 0px -35% 0px'}).observe($('#survey-sec'));
 
-  // ── LINE で知らせる
+  // ── LINE で知らせる・LINE に戻る
+  // Android の外のブラウザ（Chrome・Brave など）は https の住所を LINE の本体に渡さず、インストールの案内が出ることがある
+  // → Android の外のブラウザだけ LINE の本体を直に呼ぶ（入っていない時だけ、今までの https の入口へ回す）
+  const ua = navigator.userAgent, isAndroid = /Android/i.test(ua);
+  const isPhone = isAndroid || /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const lineApp = (path, web) => isAndroid && !inLine ? `intent://${path}#Intent;scheme=line;package=jp.naver.line.android;S.browser_fallback_url=${encodeURIComponent(web)};end` : web;
   const shareUrl = location.origin + location.pathname + '?openExternalBrowser=1';
-  const shareHref = 'https://line.me/R/share?text=' + encodeURIComponent('体操教室の継続・再開を求める署名とアンケートです。署名は名前だけで30秒、アンケートは名前なしで約3分です。\n' + shareUrl);
-  $$('.share-line').forEach(a => a.href = shareHref);
+  const shareText = '体操教室の継続・再開を求める署名とアンケートです。署名は名前だけで30秒、アンケートは名前なしで約3分です。\n' + shareUrl;
+  const shareHref = 'https://line.me/R/share?text=' + encodeURIComponent(shareText);
+  $$('.share-line').forEach(a => { a.href = lineApp('msg/text/' + encodeURIComponent(shareText), shareHref); if (a.href.startsWith('intent:')) a.removeAttribute('target'); });
+  // パソコンには戻る先の LINE が無いので、「LINE に戻る」は出さない
+  $$('.back-line').forEach(a => { if (!isPhone && !inLine) { a.remove(); return; } a.href = lineApp('nv/chat', 'https://line.me/R/nv/chat'); });
 
   // ── 要望書：コピー・PDF
   async function copyText(t){
