@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Shippori+Mincho+B1:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261219g">
+<link rel="stylesheet" href="style.css?v=20261219h">
 <style id="pgsize">@page{size:A4 portrait;margin:14mm 12mm}</style>
 </head>
 <body>
@@ -89,14 +89,13 @@
       <div class="thanks" aria-live="polite">
         <span class="stamp" aria-hidden="true">受付</span>
         <h3>署名を受け取りました。</h3>
-        <p class="thx-msg">署名ありがとうございました！しっかり皆様のお声が届くよう、大事なお声として丁重にお預かりいたします。</p>
+        <p class="thx-msg">署名ありがとうございました！しっかり皆様のお声が届くよう、<span class="nobr">大事なお声として</span>丁重にお預かりいたします。</p>
         <p>署名はこれで完了です。声を届けたい方は、名前なしのアンケート（任意・約3分）にもご協力いただけるとうれしいです。</p>
         <div class="thanks-btns">
           <a class="btn solid two" href="#survey-sec">アンケートに答える<small>任意・名前なし・約3分</small></a>
-          <a class="btn line share-line" href="#" target="_blank" rel="noopener">LINE で知らせる</a>
-          <button type="button" class="btn" id="s-more">続けて家族が署名する</button>
           <a class="btn two back-line" href="https://line.me/R/nv/chat">LINE に戻る<small>トークの一覧が開きます</small></a>
           <p class="back-note">LINE に戻れない時は、このブラウザを閉じてください。</p>
+          <p class="thanks-sub"><button type="button" class="lnk" id="s-more">続けて家族が署名する</button><a class="lnk share-line" href="#" target="_blank" rel="noopener">LINE で知らせる</a></p>
         </div>
       </div>
       <p class="closed-note">署名の受付は終了しました。ご協力ありがとうございました。</p>
@@ -123,14 +122,13 @@
       <div class="thanks" aria-live="polite">
         <span class="stamp" aria-hidden="true">受付</span>
         <h3>アンケートを受け取りました。</h3>
-        <p class="thx-msg">ご回答ありがとうございました！しっかり皆様のお声が届くよう、大事なお声として丁重にお預かりいたします。</p>
+        <p class="thx-msg">ご回答ありがとうございました！しっかり皆様のお声が届くよう、<span class="nobr">大事なお声として</span>丁重にお預かりいたします。</p>
         <p>いただいたご意見は、個人が特定されないよう配慮したうえで集計・整理し、新宿区および運営会社への要望として届けます。</p>
         <div class="thanks-btns">
-          <a class="btn solid two" href="#sign-sec">署名もする<small>名前だけ・約30秒</small></a>
-          <a class="btn line share-line" href="#" target="_blank" rel="noopener">LINE で知らせる</a>
-          <button type="button" class="btn" id="q-fix">答えを直す</button>
+          <a class="btn solid two" id="q-sign" href="#sign-sec">署名もする<small>名前だけ・約30秒</small></a>
           <a class="btn two back-line" href="https://line.me/R/nv/chat">LINE に戻る<small>トークの一覧が開きます</small></a>
           <p class="back-note">LINE に戻れない時は、このブラウザを閉じてください。</p>
+          <p class="thanks-sub"><button type="button" class="lnk" id="q-fix">答えを直す</button><a class="lnk share-line" href="#" target="_blank" rel="noopener">LINE で知らせる</a></p>
         </div>
       </div>
       <p class="closed-note">アンケートの受付は終了しました。ご協力ありがとうございました。</p>
@@ -294,6 +292,6 @@
 </dialog>
 
 <div id="print"></div>
-<script src="app.js?v=20261219g"></script>
+<script src="app.js?v=20261219h"></script>
 </body>
 </html>
