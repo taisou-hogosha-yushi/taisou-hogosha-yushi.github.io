@@ -146,6 +146,7 @@ fieldset.miss .choices,fieldset.miss .field,fieldset.miss .agree{box-shadow:0 0 
 .thanks h3{font-family:var(--head);font-weight:800;font-size:21px;margin:0 0 6px;padding-right:70px}
 .thanks p{margin:0}
 .thanks-btns{display:grid;gap:8px;margin-top:16px}
+.thanks .back-note{margin:-2px 0 0;font-size:12.5px;color:#666;text-align:center}
 .stamp{position:absolute;right:16px;top:-14px;width:68px;height:68px;border:2.5px solid var(--red);border-radius:50%;background:#fff;color:var(--red);display:flex;align-items:center;justify-content:center;font-family:var(--head);font-weight:800;font-size:18px;letter-spacing:.1em;transform:rotate(-12deg)}
 .closed-note{display:none}
 body.closed .closed-note{display:block;border:2px solid var(--red);color:var(--red);font-weight:700;padding:14px;margin-top:16px}
