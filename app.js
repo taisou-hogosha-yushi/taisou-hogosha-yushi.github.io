@@ -175,6 +175,8 @@
   let sPending = null;
   const S = makeForm($('#sf'), SIGN, () => { S.clearMiss(); $('#s-dup').hidden = true; });
   function renderSignMine(){
+    // アンケートのお礼の「署名もする」は、この端末から署名がまだの時だけ出す
+    const qs = $('#q-sign'); if (qs) qs.hidden = mine.sign.length > 0;
     if (!mine.sign.length) { $('#s-mine').hidden = true; return; }
     $('#s-mine-list').innerHTML = mine.sign.map((m, i) => `<li><span>${esc(m.name)} さん<small>${md(m.ts)} に署名</small></span><button type="button" data-i="${i}">取り消す</button></li>`).join('');
     $('#s-mine').hidden = false;
@@ -286,9 +288,37 @@
   const shareUrl = location.origin + location.pathname + '?openExternalBrowser=1';
   const shareText = '体操教室の継続・再開を求める署名です。署名は名前だけで30秒。声を届けたい方は、名前なしのアンケート（任意・約3分）もお願いします。\n' + shareUrl;
   const shareHref = 'https://line.me/R/share?text=' + encodeURIComponent(shareText);
-  $$('.share-line').forEach(a => { a.href = lineApp('msg/text/' + encodeURIComponent(shareText), shareHref); if (a.href.startsWith('intent:')) a.removeAttribute('target'); });
+  // パソコンは LINE を入れていない人が多く、ウェブの LINE はログインで止まるので、「LINE で知らせる」も出さない（スマホと LINE の中だけ）
+  $$('.share-line').forEach(a => { if (!isPhone && !inLine) { a.remove(); return; } a.href = lineApp('msg/text/' + encodeURIComponent(shareText), shareHref); if (a.href.startsWith('intent:')) a.removeAttribute('target'); });
   // パソコンには戻る先の LINE が無いので、「LINE に戻る」は出さない
   $$('.back-line').forEach(a => { if (!isPhone && !inLine) { const n = a.nextElementSibling; if (n && n.classList.contains('back-note')) n.remove(); a.remove(); return; } a.href = lineApp('nv/chat', 'https://line.me/R/nv/chat'); });
+
+  // ── 左の目次（パソコンの幅だけ出る）に、いま見ている章の印を付ける
+  const railA = [...document.querySelectorAll('.rail a')];
+  const railSec = railA.map(a => document.getElementById((a.getAttribute('href') || '').slice(1)));
+  if (railA.length && railSec.every(Boolean)) {
+    let railRq = 0;
+    const railMark = () => {
+      railRq = 0;
+      const line = innerHeight * 0.35;
+      let cur = -1;
+      let jump = -1;
+      railSec.forEach((s, i) => {
+        if (!s.getClientRects().length) return;   // 隠れた章（締め切り後の「署名の前に」）は飛ばす
+        const t = s.getBoundingClientRect().top;
+        if (t <= line) cur = i;
+        if (jump < 0 && t >= -10 && t <= 40) jump = i;   // 頭が画面のいちばん上にある章（目次を押して飛んだ先）を先にする＝短い章でも次の章に印が逃げない
+      });
+      if (jump >= 0) cur = jump;
+      // いちばん下まで来たら、最後の章（短くて上まで来ない）に印
+      if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = railSec.length - 1;
+      railA.forEach((a, i) => { if (i === cur) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current'); });
+    };
+    const railAsk = () => { if (!railRq) railRq = requestAnimationFrame(railMark); };
+    addEventListener('scroll', railAsk, {passive: true});
+    addEventListener('resize', railAsk);
+    railMark();
+  }
 
   // ── 要望書：コピー・PDF
   async function copyText(t){
@@ -506,7 +536,7 @@
     renderAdmin(); updBar(); window.scrollTo(0, 0);
   }
   // 閉じたら、名前やメールが入る所（印刷用の中身も）を全部空にする
-  function closeAdmin(){ document.body.classList.remove('admin-on'); AD = null; TPL = []; LT = []; LTI = 0; ltBusy = false; ltLock(false); ['#c-sv', '#c-free', '#c-sign', '#c-days', '#c-dup', '#tpls', '#ltext', '#lt-sel', '#print'].forEach(s => { const el = $(s); if (el) el.innerHTML = ''; }); $$('#lt-f [data-k]').forEach(el => { el.value = ''; }); ltSt(''); updBar(); }
+  function closeAdmin(){ document.body.classList.remove('admin-on'); AD = null; TPL = []; LT = []; LTI = 0; ltBusy = false; ltLock(false); ['#c-sv', '#c-free', '#c-sign', '#c-days', '#c-dup', '#tpls', '#ltext', '#lt-sel', '#print'].forEach(s => { const el = $(s); if (el) el.innerHTML = ''; }); $$('#lt-f [data-k]').forEach(el => { el.value = ''; }); ltSt(''); updBar(); dispatchEvent(new Event('scroll')); }
   $('#ad-close').addEventListener('click', closeAdmin);
 
   $('#gate-f').addEventListener('submit', async e => {
