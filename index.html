@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Shippori+Mincho+B1:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=20261219b">
 <style id="pgsize">@page{size:A4 portrait;margin:14mm 12mm}</style>
 </head>
 <body>
@@ -187,7 +187,8 @@
         <label><span>紙で集めた署名の数</span><input type="number" id="set-paper" inputmode="numeric" min="0" max="99999"></label>
         <label><span>締め切りの日（この日の夜まで受付）</span><input type="date" id="set-dead"></label>
       </div>
-      <p class="ad-note">締め切りの日を空にして保存すると、締め切りなしで受け付け続けます。</p>
+      <label class="set-chk"><input type="checkbox" id="set-soft"><span>締め切りは目安にする（過ぎても閉じず、追加の署名・アンケートとして受け付け続ける）</span></label>
+      <p class="ad-note">締め切りの日を空にして保存すると、締め切りなしで受け付け続けます。「目安にする」に印を付けると、ページには「締め切り（目安）」と出て、日が過ぎると「追加で受付中」に変わります。</p>
       <button type="button" class="btn solid" id="set-save">保存</button>
     </div>
 
@@ -225,6 +226,10 @@
       <h3>PDF・データ</h3>
       <div class="outs">
         <button type="button" class="btn solid" id="o-sign">提出用：署名簿の PDF<small>要望の文・署名の数・署名者の一覧（同じ名前は1つ）</small></button>
+        <div class="outs-parts" id="o-parts" hidden>
+          <button type="button" class="btn solid" id="o-sign1">提出用：1回目の分の署名簿 PDF<small></small></button>
+          <button type="button" class="btn solid" id="o-sign2">提出用：追加の分の署名簿 PDF<small></small></button>
+        </div>
         <button type="button" class="btn solid" id="o-sum">提出用：アンケート集計の PDF<small>問いごとの数と割合・自由記入（「載せない」は外す）</small></button>
         <button type="button" class="btn" id="o-paper">紙の署名用紙（白紙）<small>自筆・住所の欄つき。区議会への請願にも使える形</small></button>
         <button type="button" class="btn" id="o-letter">要望書の PDF<small>上の発起人の文</small></button>
@@ -261,6 +266,6 @@
 </dialog>
 
 <div id="print"></div>
-<script src="app.js"></script>
+<script src="app.js?v=20261219b"></script>
 </body>
 </html>
