@@ -1,6 +1,6 @@
 /* 体操教室 署名・アンケートの見た目（紙の署名用紙の作り） */
 :root{
-  --ink:#161616; --sub:#585858; --hair:#d2d2d2; --red:#c4161c; --mark:#fff3a6; --pick:#fff8cc;
+  --ink:#161616; --sub:#444; --hair:#d2d2d2; --red:#c4161c; --mark:#fff3a6; --pick:#fff8cc;
   --head:"Shippori Mincho B1","Yu Mincho","YuMincho","Hiragino Mincho ProN",serif;
   --body:"BIZ UDPGothic","Hiragino Sans","Yu Gothic UI","Yu Gothic",sans-serif;
 }
@@ -21,7 +21,7 @@ a{color:inherit}
 .mast-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;margin-top:18px}
 .meta{margin:0;border-top:1px solid var(--ink)}
 .meta > div{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:8px;padding:7px 0;border-bottom:1px solid var(--hair)}
-.meta dt{font-size:12.5px;color:var(--sub);padding-top:2px}
+.meta dt{font-size:13.5px;color:var(--sub);padding-top:1px}
 .meta dd{margin:0;font-weight:700;font-size:15px;line-height:1.6}
 .meta dd .left{display:inline-block;color:var(--red);white-space:nowrap}
 .seal{width:98px;height:98px;border:3px solid var(--red);border-radius:50%;color:var(--red);display:flex;flex-direction:column;align-items:center;justify-content:center;transform:rotate(-7deg);font-family:var(--head);line-height:1.05;box-shadow:inset 0 0 0 3px #fff,inset 0 0 0 4.5px var(--red);flex:none}
@@ -47,6 +47,9 @@ a{color:inherit}
   .rail a{display:grid;grid-template-columns:2em 1fr;padding:10px 0;border-bottom:1px solid var(--hair);text-decoration:none;font-size:14px}
   .rail a:hover{background:var(--pick)}
   .rail .kn{font-family:var(--head);font-weight:800}
+  .rail a{padding-left:10px;box-shadow:inset 3px 0 0 transparent;transition:box-shadow .15s}
+  .rail a[aria-current]{font-weight:700;box-shadow:inset 3px 0 0 var(--red)}
+  .meta > div{grid-template-columns:7.6em minmax(0,1fr)}
   .mast{padding-bottom:30px}
   .mast-row{grid-template-columns:minmax(0,520px) auto;justify-content:space-between}
   .ctas,.cta-note{max-width:640px}
@@ -95,7 +98,7 @@ legend .no{font-family:var(--head);font-weight:800;font-size:14px;margin-right:.
 .choice[data-kind="many"][aria-pressed="true"] .mk::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:translateY(-1px) rotate(45deg)}
 .choice[data-kind="one"][aria-pressed="true"] .mk::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--ink)}
 .cl{line-height:1.35}
-.cl small{display:block;font-size:12px;font-weight:400;color:var(--sub)}
+.cl small{display:block;font-size:13px;font-weight:400;color:var(--sub)}
 .choices.two{grid-template-columns:1fr 1fr}
 .choices.two .choice:nth-child(odd){border-right:1px solid var(--hair)}
 .choices.two .choice,.choices.three .choice{font-size:15px;gap:9px;padding-left:8px}
@@ -130,7 +133,7 @@ fieldset.miss .choices,fieldset.miss .field,fieldset.miss .agree{box-shadow:0 0 
 .btn:active{transform:translateY(1px)}
 .btn:disabled{opacity:.6}
 .act{display:flex;flex-direction:column;gap:6px;margin-top:24px}
-.act small{font-size:12.5px;color:var(--sub);text-align:center}
+.act small{font-size:13.5px;color:var(--sub);text-align:center}
 .mine{border-left:6px solid var(--ink);padding:4px 0 4px 14px;margin:14px 0 4px}
 .mine > p{margin:0 0 4px;font-size:14px}
 .mine ul{list-style:none;margin:0;padding:0}
@@ -147,11 +150,15 @@ fieldset.miss .choices,fieldset.miss .field,fieldset.miss .agree{box-shadow:0 0 
 .thanks h3{font-family:var(--head);font-weight:800;font-size:21px;margin:0 0 6px;padding-right:70px}
 .thanks p{margin:0}
 .thanks-btns{display:grid;gap:8px;margin-top:16px}
-.thanks .back-note{margin:-2px 0 0;font-size:12.5px;color:#666;text-align:center}
+.thx-msg .nobr{white-space:nowrap}
+/* お礼の画面の脇の道（主役にしない＝字のリンクの大きさ） */
+.thanks .thanks-sub{display:flex;flex-wrap:wrap;justify-content:center;gap:0 22px;margin:4px 0 0}
+.lnk{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;min-height:40px;padding:4px 2px;border:0;border-radius:0;background:none;color:var(--ink);font:inherit;font-size:14.5px;font-weight:700;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px;cursor:pointer;word-break:auto-phrase}
+.thanks .back-note{margin:-2px 0 0;font-size:13.5px;color:var(--sub);text-align:center}
 .stamp{position:absolute;right:16px;top:-14px;width:68px;height:68px;border:2.5px solid var(--red);border-radius:50%;background:#fff;color:var(--red);display:flex;align-items:center;justify-content:center;font-family:var(--head);font-weight:800;font-size:18px;letter-spacing:.1em;transform:rotate(-12deg)}
 .closed-note{display:none}
 body.closed .closed-note{display:block;border:2px solid var(--red);color:var(--red);font-weight:700;padding:14px;margin-top:16px}
-body.closed form,body.closed .act,body.closed .ctas,body.closed .cta-note,body.closed .rules,body.closed #rules{display:none}
+body.closed form,body.closed .act,body.closed .ctas,body.closed .cta-note,body.closed .rules,body.closed #rules,body.closed .rail a[href="#rules"]{display:none}
 
 .pv{margin:0;padding-left:1.2em}
 .pv li{margin-bottom:.6em}
@@ -340,3 +347,6 @@ body.admin-on .mast,body.admin-on .page{display:none}
 .set-chk input{width:22px;height:22px;flex:none;margin:2px 0 0;accent-color:var(--red)}
 .outs-parts{display:contents}
 .meta dt .dt-sub{display:block;white-space:nowrap}
+@media (min-width:980px){.meta dt .dt-sub{display:inline}}
+/* 幅320ほどの小さいスマホでは、Q2 の曜日と時間を1行に収める */
+@media (max-width:340px){.cl small{font-size:12px}}
