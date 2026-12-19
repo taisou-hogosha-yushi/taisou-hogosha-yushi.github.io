@@ -285,13 +285,18 @@
   const ua = navigator.userAgent, isAndroid = /Android/i.test(ua);
   const isPhone = isAndroid || /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const lineApp = (path, web) => isAndroid && !inLine ? `intent://${path}#Intent;scheme=line;package=jp.naver.line.android;S.browser_fallback_url=${encodeURIComponent(web)};end` : web;
-  const shareUrl = location.origin + location.pathname + '?openExternalBrowser=1';
+  // 配る住所は号令の文と同じ1通り（印なし＝LINE で押すと LINE の中で開く）。開く場所が分かれると「この端末から署名した」の記録も分かれるため
+  const pageUrl = location.origin + location.pathname, shareUrl = pageUrl;
   const shareText = '体操教室の継続・再開を求める署名です。署名は名前だけで30秒。声を届けたい方は、名前なしのアンケート（任意・約3分）もお願いします。\n' + shareUrl;
   const shareHref = 'https://line.me/R/share?text=' + encodeURIComponent(shareText);
   // パソコンは LINE を入れていない人が多く、ウェブの LINE はログインで止まるので、「LINE で知らせる」も出さない（スマホと LINE の中だけ）
   $$('.share-line').forEach(a => { if (!isPhone && !inLine) { a.remove(); return; } a.href = lineApp('msg/text/' + encodeURIComponent(shareText), shareHref); if (a.href.startsWith('intent:')) a.removeAttribute('target'); });
   // パソコンには戻る先の LINE が無いので、「LINE に戻る」は出さない
   $$('.back-line').forEach(a => { if (!isPhone && !inLine) { const n = a.nextElementSibling; if (n && n.classList.contains('back-note')) n.remove(); a.remove(); return; } a.href = lineApp('nv/chat', 'https://line.me/R/nv/chat'); });
+  // LINE の中で PDF・表を作ろうとした時の「いつものブラウザで開き直す」（?openExternalBrowser=1 を付けると LINE が外のブラウザで開く・#gate で合言葉の欄へ）
+  $$('.ext-open').forEach(a => { a.href = pageUrl + '?openExternalBrowser=1#gate'; });
+  // 開き直した先では、合言葉の欄を開いて見せる
+  { const g = $('#gate'); if (g && location.hash === '#gate') { g.open = true; requestAnimationFrame(() => g.scrollIntoView({block: 'center'})); } }
 
   // ── 左の目次（パソコンの幅だけ出る）に、いま見ている章の印を付ける
   const railA = [...document.querySelectorAll('.rail a')];
@@ -397,8 +402,8 @@
     const sp = soft && splitOK() ? signParts(t) : null, firstTotal = sp ? sp.first.length + t.paper : t.total;
     const thanksN = show ? 'ここまで署名 ' + t.total + '名・アンケート ' + t.nq + '件、本当にありがとうございます。' : 'ここまでご協力いただいた皆さま、本当にありがとうございます。';
     const tpl = [
-      ['途中経過', `署名とアンケートへのご協力、ありがとうございます。\n${show ? `${now.getMonth() + 1}月${now.getDate()}日 ${now.getHours()}時の時点で、署名 ${t.total}名（うち新宿区にお住まいの方 ${t.ward}名）、アンケート ${t.nq}件が集まりました。` : '署名とアンケートが、少しずつ集まっています。'}\nまだの方は、お手すきの時にお願いします。署名は名前だけで30秒です。アンケートは任意で、声を届けたい方だけで大丈夫です（名前なし・約3分）。\n施設・区・先生への個別のお問い合わせは控えて、窓口は取りまとめ役にお任せください。\n${soft ? `締め切りの目安：${dl}（過ぎても、追加の署名として受け付けます）` : `締め切り：${dl}`}\n${shareUrl}`],
-      ['ほかのグループ・SNS に広める時', `区の施設で続いてきた、子どもの体操教室の継続・再開を願う、保護者有志の署名です。\nどなたかを責めるためではなく、子どもたちと先生が、これまでどおり教室を続けられるように集めています。\n施設・区・先生への個別のお問い合わせや、どなたかを探す投稿はご遠慮ください。窓口は保護者有志の取りまとめ役ひとつです。\n署名は名前だけで30秒です（お名前は公開されません）。\n${shareUrl}`],
+      ['途中経過', `署名とアンケートへのご協力、ありがとうございます。\n${show ? `${now.getMonth() + 1}月${now.getDate()}日 ${now.getHours()}時の時点で、署名 ${t.total}名（うち新宿区にお住まいの方 ${t.ward}名）、アンケート ${t.nq}件が集まりました。` : '署名とアンケートが、少しずつ集まっています。'}\nまだの方は、お手すきの時にお願いします。署名は名前だけで30秒です。アンケートは任意で、声を届けたい方だけで大丈夫です（名前なし・約3分）。\n施設・区・先生への個別のお問い合わせは控えて、窓口は呼びかけ人にお任せください。\n${soft ? `締め切りの目安：${dl}（過ぎても、追加の署名として受け付けます）` : `締め切り：${dl}`}\n${shareUrl}`],
+      ['ほかのグループ・SNS に広める時', `区の施設で続いてきた、子どもの体操教室の継続・再開を願う、保護者有志の署名です。\nどなたかを責めるためではなく、子どもたちと先生が、これまでどおり教室を続けられるように集めています。\n施設・区・先生への個別のお問い合わせや、どなたかを探す投稿はご遠慮ください。窓口は保護者有志の呼びかけ人に一本化しています。\n署名は名前だけで30秒です（お名前は公開されません）。\n${shareUrl}`],
       ['締め切り前のひと押し', `${push}\n${thanksN}\nご家族の方も、お一人ずつ署名できます。\n${shareUrl}`],
       [soft ? 'お礼（1回目のとりまとめのあと）' : 'お礼（締め切りのあと）', `署名とアンケートへのご協力、本当にありがとうございました。\n${show ? `署名 ${firstTotal}名${soft ? `（${dl}までの分）` : ''}、アンケート ${t.nq}件をお預かりしました。` : '皆さまの署名とアンケートを、大切にお預かりしました。'}\n要望書に添えて、新宿区と運営会社へ届けます。その後の様子は、このオープンチャットでお知らせします。${soft ? `\nまだの方の署名も、引き続き追加で受け付けています。\n${shareUrl}` : ''}`]
     ];
@@ -530,7 +535,7 @@
   });
 
   function openAdmin(){
-    document.body.classList.add('admin-on'); $('#ad-line').hidden = !inLine;
+    document.body.classList.add('admin-on'); $('#ad-line').hidden = !inLine; $('#o-note').hidden = !inLine;
     LT = Array.from({length: LT_MAX}, (_, i) => { const t = AD.ltpl && AD.ltpl[i]; return t && typeof t === 'object' ? Object.assign({}, t) : null; });
     const j = LT.findIndex(Boolean); ltSt(''); ltOpen(j >= 0 ? j : 0);
     renderAdmin(); updBar(); window.scrollTo(0, 0);
@@ -610,7 +615,8 @@
     catch (x) { r.hide = prev; renderFree(); alert('保存できませんでした。もう一度押してください。'); }
   });
 
-  const printOK = () => { if (inLine) { $('#ad-line').hidden = false; $('#ad-line').scrollIntoView({behavior: 'smooth', block: 'center'}); return false; } return true; };
+  // LINE の中では印刷も表のダウンロードも動かない → PDF・データの所の案内を見せる
+  const printOK = () => { if (inLine) { const n = $('#o-note'); n.hidden = false; n.scrollIntoView({behavior: 'smooth', block: 'center'}); return false; } return true; };
   const asksList = () => $$('#asks li span').map(s => s.textContent.trim());
 
   // 提出用：署名簿（part＝all 全部／first 目安の日までの1回目の分／more その後の追加の分）
@@ -670,7 +676,7 @@
     if (!printOK()) return;
     const rows = AD.sv;
     const cell = (r, q) => { let x = r[q.id]; if (Array.isArray(x)) x = x.map(s => q.cols === 'ages' ? ageLabel(s) : s).join('、'); if (q.other && r[q.id + '_other']) x += `（その他：${r[q.id + '_other']}）`; if (q.type === 'text' && x && r.hide.includes(q.id)) x += '　［提出には載せない］'; return x || '—'; };
-    doPrint(`<h2>アンケート全回答（${rows.length} 件）<small>取りまとめ役の控えです。外には出さないでください。</small></h2>` +
+    doPrint(`<h2>アンケート全回答（${rows.length} 件）<small>呼びかけ人の控えです。外には出さないでください。</small></h2>` +
       rows.map((r, i) => `<div class="card"><b>No.${i + 1}　${mdhm(r.ts)}</b><dl>${A.Q.map(q => `<dt>${esc(q.short)}</dt><dd>${esc(cell(r, q))}</dd>`).join('')}</dl></div>`).join(''));
   });
 
@@ -683,11 +689,13 @@
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
   }
   $('#o-csv-s').addEventListener('click', () => {
+    if (!printOK()) return;
     const counted = new Set(totals().u);
     csv(['No.', '署名日時', '署名者氏名', '受講状況', '受講状況（その他）', '新宿区との関わり', '数え方'],
       AD.sign.map((r, i) => [i + 1, mdhm(r.ts), r.name, r.status.join('、'), r.status_other, r.area, counted.has(r) ? '数える' : '数えない（同じ名前の2件目以降）']), '署名');
   });
   $('#o-csv-q').addEventListener('click', () => {
+    if (!printOK()) return;
     const head = ['No.', '回答日時']; A.Q.forEach(q => { head.push(q.short); if (q.other) head.push(q.no + ' その他の中身'); }); head.push('提出に載せない');
     csv(head, AD.sv.map((r, i) => { const a = [i + 1, mdhm(r.ts)]; A.Q.forEach(q => { const x = r[q.id]; a.push(Array.isArray(x) ? x.map(s => q.cols === 'ages' ? ageLabel(s) : s).join('、') : x); if (q.other) a.push(r[q.id + '_other']); }); a.push(r.hide.map(f => A.byId[f] ? A.byId[f].no : f).join('、')); return a; }), 'アンケート');
   });
