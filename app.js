@@ -408,7 +408,9 @@
   // 同じ名前は1つに数える（「別の人」にした行は全部数える。その後に届いた印のない同じ名前は、決めるまで2件目として数えない＝受け口の signTotal_ と同じ）
   const uniq = rows => { const seen = new Set(); return rows.filter(r => { if (r.sep) { seen.add(r.key); return true; } if (seen.has(r.key)) return false; seen.add(r.key); return true; }); };
   const groups = rows => { const g = new Map(); rows.forEach(r => { if (!g.has(r.key)) g.set(r.key, []); g.get(r.key).push(r); }); return [...g.values()].filter(a => a.length > 1); };
-  function totals(){ const u = uniq(AD.sign), web = u.length, paper = AD.paper || 0; return {u, web, paper, total: web + paper, ward: u.filter(r => r.area === AREA[0]).length, nq: AD.sv.length}; }
+  // アンケートは、同じお名前の回答は日時のいちばん新しい1件だけを数える（「前の回答を直す」と同じ扱い・別の端末から答え直した時も二重にしない）。お名前のない回答はそのまま。表と全回答の控えは全部残す（12/19 本人）
+  const svLatest = rows => { const last = new Map(); rows.forEach(r => { const k = nkey(r.name); if (k) last.set(k, r); }); return rows.filter(r => { const k = nkey(r.name); return !k || last.get(k) === r; }); };
+  function totals(){ const u = uniq(AD.sign), web = u.length, paper = AD.paper || 0; return {u, web, paper, total: web + paper, ward: u.filter(r => r.area === AREA[0]).length, nq: svLatest(AD.sv).length}; }
   // 目安の締め切りの時は、ウェブの署名を「目安の日まで（1回目）」と「その後（追加）」に分ける（同じ名前は全体で1つ＝重ならない）
   const dlMD = s => s ? `${+s.slice(5, 7)}/${+s.slice(8, 10)}` : '';
   // 目安の時か、締め切りの日より後の署名が1件でもある時（目安を外して締めた後も、追加の分を出せる）
@@ -480,7 +482,7 @@
     const mx = Math.max(1, ...days.map(k => Math.max((by[k] || {}).s || 0, (by[k] || {}).q || 0)));
     $('#c-days').innerHTML = days.map(k => { const c = by[k] || {s: 0, q: 0}; return `<div><b>${c.s}・${c.q}</b><span class="pair"><i class="s" style="height:${Math.max(2, c.s / mx * 104)}px"></i><i class="q" style="height:${Math.max(2, c.q / mx * 104)}px"></i></span>${md(k + 'T00:00')}</div>`; }).join('');
     $('#k-days').textContent = days.length ? `${md(days[0] + 'T00:00')}〜${md(days[days.length - 1] + 'T00:00')}` : '';
-    $('#c-sv').innerHTML = SVC.map(q => chartHTML(AD.sv, q)).join('');
+    $('#c-sv').innerHTML = SVC.map(q => chartHTML(svLatest(AD.sv), q)).join('');
     renderFree();
     $('#c-sign').innerHTML = SGC.map(q => chartHTML(t.u, q)).join('');
     renderLetter();   // 紙の数などを直したら、要望書の「記」もすぐ今の数にする
@@ -681,7 +683,7 @@
   // 提出用：アンケートの集計（「載せない」は外す）
   $('#o-sum').addEventListener('click', () => {
     if (!printOK()) return;
-    const rows = AD.sv, n = rows.length, span = n ? `${md(rows[0].ts)}〜${md(rows[n - 1].ts)}` : '';
+    const rows = svLatest(AD.sv), n = rows.length, span = n ? `${md(rows[0].ts)}〜${md(rows[n - 1].ts)}` : '';
     let h = `<section class="pg"><p class="pr">${wareki(new Date())}</p><h1>新宿スポーツセンター 体操教室についての保護者アンケート<br>集計結果</h1>
       <p>回答 ${n} 件（${span}）。選んでいただいた答えは人数の合計です。ご意見には、書いた方のお名前を添えています。最後に、答えた方のお名前の一覧を載せています。</p>
       ${SVC.map(q => { let note = ''; if (q.id === 'q13') { const s = ageStat(rows); note = s.n ? `（平均 ${s.avg.toFixed(1)} 歳・${s.n} 人分）` : ''; }
