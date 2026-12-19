@@ -284,7 +284,7 @@
   const isPhone = isAndroid || /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const lineApp = (path, web) => isAndroid && !inLine ? `intent://${path}#Intent;scheme=line;package=jp.naver.line.android;S.browser_fallback_url=${encodeURIComponent(web)};end` : web;
   const shareUrl = location.origin + location.pathname + '?openExternalBrowser=1';
-  const shareText = '体操教室の継続・再開を求める署名とアンケートです。署名は名前だけで30秒、アンケートは名前なしで約3分です。\n' + shareUrl;
+  const shareText = '体操教室の継続・再開を求める署名です。署名は名前だけで30秒。声を届けたい方は、名前なしのアンケート（任意・約3分）もお願いします。\n' + shareUrl;
   const shareHref = 'https://line.me/R/share?text=' + encodeURIComponent(shareText);
   $$('.share-line').forEach(a => { a.href = lineApp('msg/text/' + encodeURIComponent(shareText), shareHref); if (a.href.startsWith('intent:')) a.removeAttribute('target'); });
   // パソコンには戻る先の LINE が無いので、「LINE に戻る」は出さない
@@ -367,7 +367,7 @@
     const sp = soft && splitOK() ? signParts(t) : null, firstTotal = sp ? sp.first.length + t.paper : t.total;
     const thanksN = show ? 'ここまで署名 ' + t.total + '名・アンケート ' + t.nq + '件、本当にありがとうございます。' : 'ここまでご協力いただいた皆さま、本当にありがとうございます。';
     const tpl = [
-      ['途中経過', `署名とアンケートへのご協力、ありがとうございます。\n${show ? `${now.getMonth() + 1}月${now.getDate()}日 ${now.getHours()}時の時点で、署名 ${t.total}名（うち新宿区にお住まいの方 ${t.ward}名）、アンケート ${t.nq}件が集まりました。` : '署名とアンケートが、少しずつ集まっています。'}\nまだの方は、お手すきの時にお願いします。署名は名前だけで30秒、アンケートは名前なしで約3分です。\n施設・区・先生への個別のお問い合わせは控えて、窓口は取りまとめ役にお任せください。\n${soft ? `締め切りの目安：${dl}（過ぎても、追加の署名として受け付けます）` : `締め切り：${dl}`}\n${shareUrl}`],
+      ['途中経過', `署名とアンケートへのご協力、ありがとうございます。\n${show ? `${now.getMonth() + 1}月${now.getDate()}日 ${now.getHours()}時の時点で、署名 ${t.total}名（うち新宿区にお住まいの方 ${t.ward}名）、アンケート ${t.nq}件が集まりました。` : '署名とアンケートが、少しずつ集まっています。'}\nまだの方は、お手すきの時にお願いします。署名は名前だけで30秒です。アンケートは任意で、声を届けたい方だけで大丈夫です（名前なし・約3分）。\n施設・区・先生への個別のお問い合わせは控えて、窓口は取りまとめ役にお任せください。\n${soft ? `締め切りの目安：${dl}（過ぎても、追加の署名として受け付けます）` : `締め切り：${dl}`}\n${shareUrl}`],
       ['ほかのグループ・SNS に広める時', `区の施設で続いてきた、子どもの体操教室の継続・再開を願う、保護者有志の署名です。\nどなたかを責めるためではなく、子どもたちと先生が、これまでどおり教室を続けられるように集めています。\n施設・区・先生への個別のお問い合わせや、どなたかを探す投稿はご遠慮ください。窓口は保護者有志の取りまとめ役ひとつです。\n署名は名前だけで30秒です（お名前は公開されません）。\n${shareUrl}`],
       ['締め切り前のひと押し', `${push}\n${thanksN}\nご家族の方も、お一人ずつ署名できます。\n${shareUrl}`],
       [soft ? 'お礼（1回目のとりまとめのあと）' : 'お礼（締め切りのあと）', `署名とアンケートへのご協力、本当にありがとうございました。\n${show ? `署名 ${firstTotal}名${soft ? `（${dl}までの分）` : ''}、アンケート ${t.nq}件をお預かりしました。` : '皆さまの署名とアンケートを、大切にお預かりしました。'}\n要望書に添えて、新宿区と運営会社へ届けます。その後の様子は、このオープンチャットでお知らせします。${soft ? `\nまだの方の署名も、引き続き追加で受け付けています。\n${shareUrl}` : ''}`]
