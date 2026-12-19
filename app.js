@@ -279,7 +279,7 @@
 
   // ── LINE で知らせる
   const shareUrl = location.origin + location.pathname + '?openExternalBrowser=1';
-  const shareHref = 'https://line.me/R/share?text=' + encodeURIComponent('新宿スポーツセンター体操教室の継続・再開を求める署名とアンケートです。署名は名前だけで30秒、アンケートは名前なしで約3分です。\n' + shareUrl);
+  const shareHref = 'https://line.me/R/share?text=' + encodeURIComponent('体操教室の継続・再開を求める署名とアンケートです。署名は名前だけで30秒、アンケートは名前なしで約3分です。\n' + shareUrl);
   $$('.share-line').forEach(a => a.href = shareHref);
 
   // ── 要望書：コピー・PDF
