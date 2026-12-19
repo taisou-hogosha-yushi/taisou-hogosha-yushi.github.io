@@ -1,0 +1,571 @@
+// 体操教室 署名・アンケートのページの動き（見た目は index.html と style.css）
+(() => {
+  'use strict';
+  // ── 答えを貯める先（Google の受け口の住所）。空なら試し＝どこにも送らない
+  const ENDPOINT = 'https://script.google.com/macros/s/AKfycbxcYXRQiE7yZ2LSNBy0vsxQlV-BtpKYiMwDWBALo04FspicPoazuWcfMSfF_Qret-Ewyg/exec';
+  // 住所が空の時だけ、手元（127.0.0.1）で ?demo を付けて開くと、見本の数字で取りまとめ役の画面を見られる（合言葉は持たない）
+  const LOCAL_DEMO = !ENDPOINT && /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && /[?&]demo/.test(location.search);
+
+  const $ = s => document.querySelector(s);
+  const $$ = s => [...document.querySelectorAll(s)];
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const pad = n => String(n).padStart(2, '0');
+  const store = {get: k => { try { return localStorage.getItem(k); } catch(e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch(e) {} }, del: k => { try { localStorage.removeItem(k); } catch(e) {} }};
+  const hex = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(b => b.toString(16).padStart(2, '0')).join(''); };
+  // 名前の鍵：字の幅・空白・カタカナとひらがなの違いをそろえる（二重の見分けに使う）
+  const nkey = s => String(s || '').normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/\s+/g, '').replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).toLowerCase();
+  const WD = '日月火水木金土';
+  const fmtDate = s => { const [y, m, d] = s.split('-').map(Number); return `${m}月${d}日（${WD[new Date(y, m - 1, d).getDay()]}）`; };
+  const todayJST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const daysLeft = s => Math.round((Date.parse(s + 'T00:00:00Z') - Date.parse(todayJST() + 'T00:00:00Z')) / 864e5);
+  const dkey = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const md = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  const mdhm = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const wareki = d => `令和${d.getFullYear() - 2018}年${d.getMonth() + 1}月${d.getDate()}日`;
+  const pct = (c, n) => n ? Math.round(c / n * 1000) / 10 : 0;
+  const list = v => Array.isArray(v) ? v.map(String) : String(v || '').split(/[、,]/).map(s => s.trim()).filter(Boolean);
+  const num = (v, d) => v == null || v === '' ? d : (Number(v) || 0);
+  const inLine = / Line\//i.test(navigator.userAgent);
+
+  // この端末から送った物（取り消し・直しに使う合い鍵）
+  const MINE = 'taisou-mine';
+  let mine = {}; try { mine = JSON.parse(store.get(MINE) || '{}') || {}; } catch(e) {}
+  if (!Array.isArray(mine.sign)) mine.sign = [];
+  const saveMine = () => store.set(MINE, JSON.stringify(mine));
+
+  // ── 問い
+  const AGES = ['1','2','3','4','5','6','7','8','9','10','11','12','13'];
+  const ageLabel = v => v === '13' ? '13歳〜' : v + '歳';
+  const AREA = ['区内に住んでいる', '区内に通勤・通学している', '区外'];
+  const STATUS = ['現在通っている', '以前通っていた', '卒園・卒業などを機に通わなくなった', 'パーソナルレッスンを受けたことがある', 'その他'];
+
+  const SIGN = [
+    {id: 'name', type: 'name', no: '01', label: 'お名前'},
+    {id: 'status', type: 'many', no: '02', label: '現在・過去の受講状況', short: '受講状況', opt: true, hint: 'いくつでも選べます', choices: STATUS, other: true},
+    {id: 'area', type: 'one', no: '03', label: '新宿区との関わり', short: '新宿区との関わり', opt: true, choices: AREA},
+    {id: 'agree', type: 'agree', no: '04', label: '署名の同意', text: '<b>上記の要望に賛同し、署名します。</b>入力したお名前などを、要望書に添えて教室の運営会社と新宿区（担当課）に届けることと、「署名の前に、4つのお願い」に同意します。'}
+  ];
+  const SV = [
+    {sec: '1. お子さんの参加状況について'},
+    {id: 'q1', type: 'many', no: 'Q1', label: '現在の参加状況を教えてください。', short: 'Q1 参加状況', hint: 'いくつでも選べます', choices: STATUS, other: true},
+    {id: 'q2', type: 'many', no: 'Q2', cols: 2, label: 'お子さんが参加している・参加していた教室を教えてください。', short: 'Q2 参加している・していた教室', hint: '兄弟姉妹で複数の教室に参加している場合は、あてはまる物をすべて選んでください。', other: true,
+      choices: [['月曜日 10:00〜','親子体操'],['月曜日 11:10〜','体操・知育クラス'],['火曜日 13:30〜','体操・知育クラス'],['火曜日 15:00〜','幼児体操'],['水曜日 15:00〜','体操（年中・年長）'],['木曜日 16:00〜','幼児体操'],['木曜日 17:00〜','小学生体操'],['土曜日 10:00〜','親子体操'],['土曜日 11:10〜','体操・知育クラス'],['土曜日 12:10〜','体操・知育クラス'],'パーソナルレッスン','その他']},
+    {id: 'q3', type: 'one', no: 'Q3', cols: 3, label: 'お子さんは何人参加していますか？', short: 'Q3 参加しているお子さんの人数', choices: ['1人','2人','3人以上']},
+    {id: 'q4', type: 'one', no: 'Q4', cols: 2, label: '先生の教室に通っていた期間はどのくらいですか？', short: 'Q4 通っていた期間', hint: '複数のお子さんがいる場合は、最も長く通っているお子さんを目安にお答えください。', choices: ['半年未満','半年〜1年','1〜3年','3〜5年','5〜10年','10年以上']},
+    {sec: '2. 先生の指導について'},
+    {id: 'q5', type: 'one', no: 'Q5', label: 'これまで先生の指導について、どのように感じていますか？', short: 'Q5 先生の指導について', choices: ['とても満足している','おおむね満足している','良い面も改善してほしい面もある','改善してほしい点が多い','判断できない']},
+    {id: 'q6', type: 'text', no: 'Q6', label: '先生の指導について、良いと感じている点や印象に残っていることがあれば教えてください。', short: 'Q6 良いと感じている点・印象に残っていること', hint: '例：子どもの性格や成長に合わせた指導、できるようになるまで根気よく教えてくれる、できたことをしっかり褒めてくれる、子どもとの関わり方など。'},
+    {id: 'q7', type: 'one', no: 'Q7', label: '先生の指導方法や子どもへの接し方について、以前と比べて変化を感じますか？', short: 'Q7 以前と比べた変化', choices: ['昔から一貫して変わらないと感じる','基本的な指導方針は変わらないと感じる','時代や子どもたちに合わせて変化していると感じる','以前と比べて変わったと感じる','判断できない']},
+    {id: 'q8', type: 'text', no: 'Q8', label: '指導方法や言葉遣い、教室運営などについて、改善してほしいと感じる点があれば教えてください。', short: 'Q8 改善してほしい点'},
+    {sec: '3. 今回の教室運営中止について'},
+    {id: 'q9', type: 'one', no: 'Q9', label: '今回の教室運営中止について、どのようにお考えですか？', short: 'Q9 今回の運営中止について', other: true, choices: ['とても残念であり、できるだけ早く再開してほしい','指導方法などを改善したうえで再開してほしい','今後の説明や対応を確認したうえで判断したい','今回の判断はやむを得ないと思う','その他']},
+    {id: 'q10', type: 'one', no: 'Q10', label: '今後の教室について、どのような形を希望しますか？', short: 'Q10 今後の教室の希望', other: true, choices: ['現在の先生による指導の継続','指導方法の改善を前提とした、現在の先生による指導の継続','子どもたちが安心して通える環境を整えたうえでの教室再開','先生が変わっても、教室自体は継続してほしい','その他']},
+    {id: 'q11', type: 'text', no: 'Q11', label: '新宿区や運営会社に伝えたいこと、今後の教室についての希望などがあればご記入ください。', short: 'Q11 新宿区や運営会社に伝えたいこと'},
+    {sec: '4. 回答する方について', note: '数を数えるためだけに使います。'},
+    {id: 'q12', type: 'one', no: 'Q12', cols: 3, label: '回答する方の性別', short: 'Q12 回答する方の性別', choices: ['女性','男性','答えない']},
+    {id: 'q13', type: 'many', no: 'Q13', cols: 'ages', label: 'お子さんの年齢', short: 'Q13 お子さんの年齢', hint: 'きょうだいがいれば、全員の年齢を選んでください。', choices: AGES},
+    {id: 'q14', type: 'one', no: 'Q14', label: '新宿区との関わり', short: 'Q14 新宿区との関わり', choices: AREA}
+  ];
+
+  const valOf = c => Array.isArray(c) ? c.join(' ') : c;
+  const showOf = (q, v) => q.cols === 'ages' ? ageLabel(v) : v;
+
+  function qHTML(q){
+    if (q.sec) return `<div class="sec-h"><h3>${esc(q.sec)}</h3>${q.note ? `<p>${esc(q.note)}</p>` : ''}</div>`;
+    const tag = q.type === 'text' ? '<span class="opt">書かなくても大丈夫</span>' : q.opt ? '<span class="opt">任意</span>' : '';
+    const lg = `<legend><span class="no">${q.no}</span>${esc(q.label)}${tag}${q.hint ? `<span class="hint">${esc(q.hint)}</span>` : ''}</legend>`;
+    if (q.type === 'name') return `<fieldset data-q="${q.id}">${lg}<label class="field"><span>氏名</span><input type="text" name="name" autocomplete="name" maxlength="40" placeholder="例）山田 花子"></label><p class="err" id="s-dup" hidden></p></fieldset>`;
+    if (q.type === 'text') return `<fieldset data-q="${q.id}">${lg}<label class="field"><textarea name="${q.id}" maxlength="1000"></textarea><span class="len"><b data-len="${q.id}">0</b> / 1000字</span></label></fieldset>`;
+    if (q.type === 'agree') return `<fieldset data-q="${q.id}">${lg}<label class="agree"><input type="checkbox" name="agree"><span>${q.text}</span></label></fieldset>`;
+    const cls = q.cols === 'ages' ? 'ages' : q.cols === 2 ? 'two' : q.cols === 3 ? 'three' : '';
+    const btns = q.choices.map(c => {
+      const inner = Array.isArray(c) ? `<span class="cl"><small>${esc(c[0])}</small>${esc(c[1])}</span>` : esc(showOf(q, c));
+      return `<button type="button" class="choice" data-kind="${q.type}" data-v="${esc(valOf(c))}" aria-pressed="false"><span class="mk"></span>${inner}</button>`;
+    }).join('');
+    const other = q.other ? `<input type="text" class="other" name="${q.id}_other" maxlength="200" placeholder="「その他」の内容（任意）" aria-label="その他の内容" hidden>` : '';
+    return `<fieldset data-q="${q.id}">${lg}<div class="choices ${cls}" data-name="${q.id}" data-kind="${q.type}">${btns}</div>${other}</fieldset>`;
+  }
+
+  // ── 問いの束（署名・アンケート共通）
+  function makeForm(el, qs, onChange){
+    el.innerHTML = qs.map(qHTML).join('') + '<div class="hp" aria-hidden="true"><label>空けておく欄<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>';
+    const Q = qs.filter(q => q.id);
+    const byId = Object.fromEntries(Q.map(q => [q.id, q]));
+    const picks = {}; Q.forEach(q => { if (q.type === 'one' || q.type === 'many') picks[q.id] = []; });
+    const req = Q.filter(q => q.type === 'name' || q.type === 'agree' || ((q.type === 'one' || q.type === 'many') && !q.opt)).map(q => q.id);
+    const order = id => byId[id].choices.map(valOf);
+    const paint = id => {
+      el.querySelectorAll(`.choices[data-name="${id}"] .choice`).forEach(x => x.setAttribute('aria-pressed', picks[id].includes(x.dataset.v)));
+      const o = el.querySelector(`input[name="${id}_other"]`); if (o) o.hidden = !picks[id].includes('その他');
+    };
+    el.addEventListener('click', e => {
+      const b = e.target.closest('.choice'); if (!b) return;
+      const id = b.parentElement.dataset.name, v = b.dataset.v;
+      if (byId[id].type === 'many') picks[id] = picks[id].includes(v) ? picks[id].filter(x => x !== v) : [...picks[id], v];
+      else picks[id] = picks[id][0] === v && byId[id].opt ? [] : [v];
+      paint(id); onChange();
+    });
+    el.addEventListener('input', onChange); el.addEventListener('change', onChange);
+    const txt = n => ((el.elements[n] && el.elements[n].value) || '').trim();
+    const isDone = id => { const q = byId[id]; if (q.type === 'name') return !!txt('name'); if (q.type === 'agree') return el.elements.agree.checked; return picks[id].length > 0; };
+    return {
+      Q, byId, picks, req, order, paint, txt, isDone, el,
+      missing: () => req.filter(id => !isDone(id)),
+      mark(ids){ ids.forEach(id => el.querySelector(`fieldset[data-q="${id}"]`).classList.add('miss')); el.querySelector(`fieldset[data-q="${ids[0]}"]`).scrollIntoView({behavior: 'smooth', block: 'start'}); },
+      clearMiss(){ req.forEach(id => { if (isDone(id)) el.querySelector(`fieldset[data-q="${id}"]`).classList.remove('miss'); }); },
+      values(){
+        const o = {};
+        Q.forEach(q => {
+          if (q.type === 'name') o.name = txt('name');
+          else if (q.type === 'agree') o.agree = el.elements.agree.checked;
+          else if (q.type === 'text') o[q.id] = txt(q.id);
+          else { const s = order(q.id).filter(v => picks[q.id].includes(v)); o[q.id] = q.type === 'one' ? (s[0] || '') : s; if (q.other) o[q.id + '_other'] = picks[q.id].includes('その他') ? txt(q.id + '_other') : ''; }
+        });
+        o.website = txt('website');
+        return o;
+      },
+      fill(o){
+        Q.forEach(q => {
+          if (q.type === 'one' || q.type === 'many') { picks[q.id] = [].concat(o[q.id] || []).filter(v => order(q.id).includes(v)); paint(q.id); if (q.other) el.elements[q.id + '_other'].value = o[q.id + '_other'] || ''; }
+          else if (q.type === 'text') el.elements[q.id].value = o[q.id] || '';
+        });
+        onChange();
+      },
+      reset(){ Object.keys(picks).forEach(id => { picks[id] = []; paint(id); }); el.reset(); el.querySelectorAll('fieldset.miss').forEach(x => x.classList.remove('miss')); onChange(); },
+      lens(){ el.querySelectorAll('[data-len]').forEach(b => { b.textContent = (el.elements[b.dataset.len].value || '').length; }); }
+    };
+  }
+
+  // ── 送る（試しの時は送らない）
+  async function post(body){
+    const r = await fetch(ENDPOINT, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
+    return r.json();
+  }
+  async function send(body){
+    if (!ENDPOINT) { await new Promise(r => setTimeout(r, 600)); return {ok: true}; }
+    const j = await post(body);
+    if (!j || !j.ok) { const e = new Error((j && j.error) || 'ng'); e.code = j && j.error; throw e; }
+    return j;
+  }
+
+  // ── 確かめの画面（共通）
+  const dlg = $('#dlg'); let dlgSend = null;
+  function openDlg({title, note, rows, label, onSend}){
+    $('#dlg-h').textContent = title; $('#dlg-note').textContent = note;
+    const sum = $('#sum'); sum.textContent = '';
+    rows.forEach(([k, v]) => { const d = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; d.append(dt, dd); sum.appendChild(d); });
+    $('#err').hidden = true; $('#send').textContent = label; $('#send').dataset.label = label; dlgSend = onSend;
+    dlg.showModal(); dlg.scrollTop = 0;
+  }
+  $('#back').addEventListener('click', () => dlg.close());
+  $('#send').addEventListener('click', async () => {
+    const b = $('#send'); if (b.disabled || !dlgSend) return;
+    b.disabled = true; b.textContent = '送っています…';
+    try { await dlgSend(); dlg.close(); }
+    catch (e) {
+      const code = e && e.code;
+      $('#err').textContent = code === 'closed' ? '受付は終了しました。ご協力ありがとうございました。' : code === 'busy' ? '混み合っています。少し待ってから、もう一度押してください。' : '送れませんでした。電波の良い所で、もう一度押してください。';
+      $('#err').hidden = false;
+      if (code === 'closed') applyDeadline(DEADLINE, true);
+    }
+    finally { b.disabled = false; b.textContent = b.dataset.label; }
+  });
+
+  // ── 署名
+  let sPending = null;
+  const S = makeForm($('#sf'), SIGN, () => { S.clearMiss(); $('#s-dup').hidden = true; });
+  function renderSignMine(){
+    if (!mine.sign.length) { $('#s-mine').hidden = true; return; }
+    $('#s-mine-list').innerHTML = mine.sign.map((m, i) => `<li><span>${esc(m.name)} さん<small>${md(m.ts)} に署名</small></span><button type="button" data-i="${i}">取り消す</button></li>`).join('');
+    $('#s-mine').hidden = false;
+  }
+  $('#s-mine-list').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-i]'); if (!b) return;
+    const m = mine.sign[+b.dataset.i]; if (!m) return;
+    if (!confirm(`${m.name} さんの署名を取り消しますか？`)) return;
+    b.disabled = true; b.textContent = '…';
+    try { await send({action: 'withdraw', id: m.id, ek: m.ek}); mine.sign = mine.sign.filter(x => x !== m); saveMine(); renderSignMine(); }
+    catch (x) { b.disabled = false; b.textContent = '取り消す'; alert('取り消せませんでした。電波の良い所で、もう一度押してください。'); }
+  });
+  const statusText = (arr, other) => arr.map(x => x === 'その他' && other ? `その他（${other}）` : x).join('\n');
+  $('#s-go').addEventListener('click', () => {
+    const miss = S.missing(); if (miss.length) { S.mark(miss); return; }
+    const v = S.values();
+    if (mine.sign.some(m => nkey(m.name) === nkey(v.name))) {
+      const d = $('#s-dup'); d.textContent = 'このお名前は、この端末からすでに署名が届いています。二重にならないよう、ここで止めました。'; d.hidden = false;
+      d.closest('fieldset').scrollIntoView({behavior: 'smooth', block: 'start'}); return;
+    }
+    // 同じ送りを押し直しても二重にならないよう、合い鍵は名前が変わるまで使い回す
+    if (!sPending || sPending.name !== v.name) sPending = {id: hex(8), ek: hex(12), name: v.name};
+    const p = sPending;
+    openDlg({
+      title: 'この内容で署名しますか', note: '送ったあとも、この端末からいつでも取り消せます。', label: '署名する',
+      rows: [['お名前', v.name], ['受講状況', statusText(v.status, v.status_other) || '（なし）'], ['新宿区との関わり', v.area || '（なし）']],
+      onSend: async () => {
+        await send({action: 'sign', id: p.id, ek: p.ek, name: v.name, status: v.status, status_other: v.status_other, area: v.area, agree: true, website: v.website});
+        mine.sign.push({id: p.id, ek: p.ek, name: v.name, ts: new Date().toISOString()}); saveMine(); sPending = null;
+        renderSignMine();
+        $('#sign-sec').classList.add('done'); $('#sign-sec').scrollIntoView({behavior: 'smooth', block: 'start'});
+      }
+    });
+  });
+  $('#s-more').addEventListener('click', () => { S.reset(); $('#sign-sec').classList.remove('done'); $('#sign-sec').scrollIntoView({behavior: 'smooth', block: 'start'}); });
+
+  // ── アンケート
+  const DKEY = 'taisou-sv-draft';
+  let svMode = 'new', qPending = null, svVisible = false;
+  const steps = $('#steps');
+  const A = makeForm($('#qf'), SV, () => { A.clearMiss(); A.lens(); progress(); saveDraft(); });
+  A.req.forEach(() => steps.appendChild(document.createElement('i')));
+  function progress(){
+    let n = 0; A.req.forEach((id, i) => { const ok = A.isDone(id); if (ok) n++; steps.children[i].classList.toggle('on', ok); });
+    $('#left').textContent = A.req.length - n; $('#bar-go').setAttribute('aria-disabled', n < A.req.length);
+  }
+  function saveDraft(){
+    if (svMode === 'edit') return;
+    const o = {p: A.picks, t: {}}; let any = Object.values(A.picks).some(a => a.length);
+    A.Q.forEach(q => { const ks = q.type === 'text' ? [q.id] : q.other ? [q.id + '_other'] : []; ks.forEach(k => { const v = A.el.elements[k].value; o.t[k] = v; if (v.trim()) any = true; }); });
+    if (any) store.set(DKEY, JSON.stringify(o)); else store.del(DKEY);
+  }
+  function loadDraft(){
+    try {
+      const d = JSON.parse(store.get(DKEY) || 'null'); if (!d) return false;
+      Object.keys(A.picks).forEach(id => { if (d.p && Array.isArray(d.p[id])) { A.picks[id] = d.p[id].filter(v => A.order(id).includes(v)); A.paint(id); } });
+      Object.entries(d.t || {}).forEach(([k, v]) => { if (A.el.elements[k] && typeof v === 'string') A.el.elements[k].value = v; });
+      return true;
+    } catch(e) { return false; }
+  }
+  const modeLine = s => { $('#q-mode').textContent = s; $('#q-mode').hidden = !s; };
+  const updBar = () => { const c = $('#survey-sec').classList, b = document.body.classList; $('#bar').classList.toggle('show', svVisible && !c.contains('done') && !c.contains('locked') && !b.contains('admin-on') && !b.contains('closed')); };
+  function svGate(hadDraft){
+    if (!mine.sv) return;
+    if (hadDraft) { modeLine('この端末からは前にも回答が届いています。いま答えている分は、別の方の回答として送ります。'); return; }
+    $('#q-when').textContent = mdhm(mine.sv.ts); $('#q-mine').hidden = false; $('#survey-sec').classList.add('locked'); updBar();
+  }
+  function unlockSv(mode){
+    svMode = mode; qPending = null;
+    $('#q-mine').hidden = true; $('#survey-sec').classList.remove('locked', 'done');
+    if (mode === 'edit') { A.fill(mine.sv.ans || {}); modeLine('前の回答を直しています。送ると、前の回答と入れ替わります（二重にはなりません）。'); }
+    else { store.del(DKEY); A.reset(); modeLine('別の方の回答として、新しく送ります。'); }
+    $('#survey-sec').scrollIntoView({behavior: 'smooth', block: 'start'}); updBar();
+  }
+  $('#q-edit').addEventListener('click', () => unlockSv('edit'));
+  $('#q-new').addEventListener('click', () => unlockSv('new'));
+  $('#q-fix').addEventListener('click', () => unlockSv('edit'));
+  function askSurvey(){
+    const miss = A.missing(); if (miss.length) { A.mark(miss); return; }
+    const v = A.values();
+    const ids = svMode === 'edit' && mine.sv ? {id: mine.sv.id, ek: mine.sv.ek} : (qPending = qPending || {id: hex(8), ek: hex(12)});
+    const rows = A.Q.map(q => {
+      let x = v[q.id];
+      if (Array.isArray(x)) x = x.map(s => q.cols === 'ages' ? ageLabel(s) : s === 'その他' && v[q.id + '_other'] ? `その他（${v[q.id + '_other']}）` : s).join('\n');
+      else if (x === 'その他' && v[q.id + '_other']) x = `その他（${v[q.id + '_other']}）`;
+      return [q.no, x || '（なし）'];
+    });
+    openDlg({
+      title: 'この内容で送りますか', note: svMode === 'edit' ? 'お名前はいただいていません。送ると、前の回答と入れ替わります。' : 'お名前はいただいていません。', label: '送る', rows,
+      onSend: async () => {
+        await send(Object.assign({action: 'survey', id: ids.id, ek: ids.ek}, v));
+        mine.sv = {id: ids.id, ek: ids.ek, ts: new Date().toISOString(), ans: v}; saveMine();
+        qPending = null; svMode = 'new'; store.del(DKEY); modeLine('');
+        $('#survey-sec').classList.add('done'); updBar();
+        $('#survey-sec').scrollIntoView({behavior: 'smooth', block: 'start'});
+      }
+    });
+  }
+  $('#q-go').addEventListener('click', askSurvey);
+  $('#bar-go').addEventListener('click', askSurvey);
+  if ('IntersectionObserver' in window) new IntersectionObserver(es => es.forEach(e => { svVisible = e.isIntersecting; updBar(); }), {rootMargin: '-35% 0px -35% 0px'}).observe($('#survey-sec'));
+
+  // ── LINE で知らせる
+  const shareUrl = location.origin + location.pathname + '?openExternalBrowser=1';
+  const shareHref = 'https://line.me/R/share?text=' + encodeURIComponent('新宿スポーツセンター体操教室の継続・再開を求める署名とアンケートです。署名は名前だけで30秒、アンケートは名前なしで約3分です。\n' + shareUrl);
+  $$('.share-line').forEach(a => a.href = shareHref);
+
+  // ── 要望書：コピー・PDF
+  async function copyText(t){
+    try { await navigator.clipboard.writeText(t); return true; }
+    catch(e) {
+      const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch(_) {} ta.remove(); return ok;
+    }
+  }
+  const letterText = () => $$('#ltext > *').map(el => el.tagName === 'UL' ? [...el.children].map(li => '・' + li.textContent.trim()).join('\n') : el.textContent.trim()).join('\n\n');
+  $('#l-copy').addEventListener('click', async e => {
+    const b = e.currentTarget, ok = await copyText(letterText());
+    b.textContent = ok ? 'コピーしました' : 'コピーできませんでした'; setTimeout(() => b.textContent = '文をコピー', 2200);
+  });
+  const letterHtml = () => `<section class="pl">${$('#ltext').innerHTML}</section>`;
+  $('#l-pdf').addEventListener('click', () => { if (inLine) { $('#l-note').hidden = false; return; } doPrint(letterHtml()); });
+
+  function doPrint(html, landscape){
+    $('#pgsize').textContent = `@page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:14mm 12mm}`;
+    $('#print').innerHTML = html;
+    setTimeout(() => window.print(), 60);
+  }
+  window.addEventListener('afterprint', () => { $('#print').innerHTML = ''; });
+
+  // ── 締め切り（取りまとめ役が画面から変えられる）
+  let DEADLINE = '';
+  function applyDeadline(d, closed){
+    DEADLINE = d || '';
+    const el = $('#due'), row = el.closest('[data-due]') || el;
+    if (DEADLINE) { const l = daysLeft(DEADLINE); el.innerHTML = esc(fmtDate(DEADLINE)) + (closed ? '' : l > 0 ? ` <span class="left">あと${l}日</span>` : l === 0 ? ' <span class="left">今日まで</span>' : ''); row.hidden = false; }
+    else row.hidden = true;
+    document.body.classList.toggle('closed', !!closed); updBar();
+  }
+
+  // ── 取りまとめ役の画面
+  let AD = null, TPL = [];
+  const SVC = A.Q.filter(q => q.type === 'one' || q.type === 'many');
+  const SVT = A.Q.filter(q => q.type === 'text');
+  const SGC = S.Q.filter(q => q.type === 'one' || q.type === 'many');
+  const byTs = (a, b) => new Date(a.ts) - new Date(b.ts);
+  const normSign = rows => rows.map(r => ({id: String(r.id || ''), ts: r.ts, name: String(r.name || ''), key: r.key ? String(r.key) : nkey(r.name), status: list(r.status), status_other: r.status_other || '', area: r.area || '', sep: !!r.sep})).sort(byTs);
+  const normSv = rows => rows.map(r => { const o = {id: String(r.id || ''), ts: r.ts, hide: list(r.hide)}; A.Q.forEach(q => { o[q.id] = q.type === 'many' ? list(r[q.id]) : String(r[q.id] ?? ''); if (q.other) o[q.id + '_other'] = r[q.id + '_other'] || ''; }); return o; }).sort(byTs);
+  // 同じ名前は1つに数える（「別の人」にした組は全部数える）
+  const uniq = rows => { const seen = new Set(); return rows.filter(r => { if (r.sep) return true; if (seen.has(r.key)) return false; seen.add(r.key); return true; }); };
+  const groups = rows => { const g = new Map(); rows.forEach(r => { if (!g.has(r.key)) g.set(r.key, []); g.get(r.key).push(r); }); return [...g.values()].filter(a => a.length > 1); };
+  function totals(){ const u = uniq(AD.sign), web = u.length, paper = AD.paper || 0; return {u, web, paper, total: web + paper, ward: u.filter(r => r.area === AREA[0]).length, nq: AD.sv.length}; }
+  function tally(rows, q){ return q.choices.map(valOf).map(v => [showOf(q, v), rows.filter(r => [].concat(r[q.id]).includes(v)).length]); }
+  function ageStat(rows){ const nums = rows.flatMap(r => r.q13.map(Number)); return {n: nums.length, avg: nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0}; }
+  const shortV = v => { const m = String(v).match(/^(\S+曜日) (\S+) (.+)$/); return m ? `${m[1].replace('曜日', '')} ${m[2]} ${m[3]}` : v; };
+  function chartHTML(rows, q){
+    const n = rows.length; let extra = '';
+    if (q.id === 'q13') { const s = ageStat(rows); extra = s.n ? `<em>平均 ${s.avg.toFixed(1)} 歳（${s.n} 人分）</em>` : ''; }
+    if (q.id === 'area' || q.id === 'q14') extra = `<em>区内に住んでいる ${rows.filter(r => r[q.id] === AREA[0]).length} ${q.id === 'area' ? '名' : '件'}</em>`;
+    return `<figure class="chart"><figcaption>${esc(q.short)}${extra}</figcaption>${tally(rows, q).map(([l, c]) => `<div class="hb"><span>${esc(shortV(l))}</span><span class="t"><i style="width:${pct(c, n)}%"></i></span><span class="n">${c}<small>${pct(c, n)}%</small></span></div>`).join('')}</figure>`;
+  }
+  function tplTexts(t){
+    const now = new Date(), dl = AD.deadline ? fmtDate(AD.deadline) : '〇月〇日（〇）', left = AD.deadline ? daysLeft(AD.deadline) : null;
+    const push = left === null || left < 0 ? '締め切りが近づいてきました。' : left === 0 ? '署名とアンケートは、今日が締め切りです。' : `締め切り（${dl}）まで、あと${left}日です。`;
+    return [
+      ['途中経過', `署名とアンケートへのご協力、ありがとうございます。\n${now.getMonth() + 1}月${now.getDate()}日 ${now.getHours()}時の時点で、署名 ${t.total}名（うち新宿区にお住まいの方 ${t.ward}名）、アンケート ${t.nq}件が集まりました。\nまだの方は、お手すきの時にお願いします。署名は名前だけで30秒、アンケートは名前なしで約3分です。\n施設・区・先生への個別のお問い合わせは控えて、窓口は取りまとめ役にお任せください。\n締め切り：${dl}\n${shareUrl}`],
+      ['ほかのグループ・SNS に広める時', `区の施設で続いてきた、子どもの体操教室の継続・再開を願う、保護者有志の署名です。\nどなたかを責めるためではなく、子どもたちと先生が、これまでどおり教室を続けられるように集めています。\n施設・区・先生への個別のお問い合わせや、どなたかを探す投稿はご遠慮ください。窓口は保護者有志の取りまとめ役ひとつです。\n署名は名前だけで30秒です（お名前は公開されません）。\n${shareUrl}`],
+      ['締め切り前のひと押し', `${push}\nここまで署名 ${t.total}名・アンケート ${t.nq}件、本当にありがとうございます。\nご家族の方も、お一人ずつ署名できます。\n${shareUrl}`],
+      ['お礼（締め切りのあと）', `署名とアンケートへのご協力、本当にありがとうございました。\n署名 ${t.total}名、アンケート ${t.nq}件をお預かりしました。\n要望書に添えて、新宿区と運営会社へ届けます。その後の様子は、このオープンチャットでお知らせします。`]
+    ];
+  }
+  function renderFree(){
+    const sv = AD.sv;
+    const others = SVC.filter(q => q.other).map(q => [q, sv.map(r => r[q.id + '_other']).filter(Boolean)]).filter(([, a]) => a.length);
+    $('#c-free').innerHTML = SVT.map(q => {
+      const a = sv.filter(r => r[q.id]), off = a.filter(r => r.hide.includes(q.id)).length;
+      return `<div class="ad-sec"><h3>${esc(q.short)}<em>${a.length} 件${off ? `・載せない ${off} 件` : ''}</em></h3>${a.length ? `<ol class="voices">${a.map(r => { const h = r.hide.includes(q.id); return `<li class="${h ? 'off' : ''}"><div class="vr"><span>${esc(r[q.id])}</span><button type="button" class="vt" data-id="${esc(r.id)}" data-f="${q.id}" aria-pressed="${h}">${h ? '載せる' : '載せない'}</button></div></li>`; }).join('')}</ol>` : '<p class="none">まだありません。</p>'}</div>`;
+    }).join('') + others.map(([q, a]) => `<div class="ad-sec"><h3>${esc(q.no)}「その他」の中身<em>${a.length} 件</em></h3><ol class="voices">${a.map(x => `<li><div class="vr"><span>${esc(x)}</span></div></li>`).join('')}</ol></div>`).join('');
+  }
+  function renderAdmin(){
+    const t = totals(), dist = AD.dist;
+    $('#k-s').textContent = t.total; $('#k-s2').textContent = `ウェブ ${t.web}・紙 ${t.paper}`;
+    $('#k-w').textContent = t.ward; $('#k-q').textContent = t.nq;
+    const rate = dist ? pct(t.nq, dist) : 0;
+    $('#k-rate').textContent = dist ? rate : '—'; $('#k-bar').style.width = Math.min(100, rate) + '%';
+    $('#k-note').textContent = dist ? `${dist} 人に配って、アンケート ${t.nq} 件（${rate}%）・署名 ${t.total} 名` : '「設定」に配った人数を入れると、回答率が出ます。';
+    $('#set-dist').value = dist || ''; $('#set-paper').value = AD.paper || ''; $('#set-dead').value = AD.deadline || '';
+    TPL = tplTexts(t);
+    $('#tpls').innerHTML = TPL.map(([h, x], i) => `<div class="tpl"><div class="tpl-h"><b>${esc(h)}</b><button type="button" class="btn" data-i="${i}">コピー</button></div><div class="tx">${esc(x)}</div></div>`).join('');
+    const gs = groups(AD.sign);
+    $('#dup-n').textContent = gs.length ? `${gs.length} 組` : '';
+    $('#c-dup').innerHTML = gs.length ? gs.map(g => { const names = [...new Set(g.map(r => r.name))].join(' ／ '), sep = g.every(r => r.sep), k = esc(g[0].key);
+      return `<div class="dup"><div><b>${esc(names)}</b><span>${g.map(r => mdhm(r.ts)).join('・')}　${g.length} 件</span></div><div class="seg" role="group" aria-label="数え方"><button type="button" data-k="${k}" data-sep="0" aria-pressed="${!sep}">同じ人・1つに数える</button><button type="button" data-k="${k}" data-sep="1" aria-pressed="${sep}">別の人・${g.length}つ数える</button></div></div>`; }).join('') : '<p class="none">いまは ありません。</p>';
+    const all = [...t.u.map(r => ['s', r.ts]), ...AD.sv.map(r => ['q', r.ts])];
+    const by = {}; all.forEach(([k, ts]) => { const d = dkey(ts); by[d] = by[d] || {s: 0, q: 0}; by[d][k]++; });
+    const keys = Object.keys(by).sort(), days = [];
+    if (keys.length) { const d = new Date(keys[0] + 'T00:00'), last = new Date(keys[keys.length - 1] + 'T00:00'); while (d <= last && days.length < 31) { days.push(dkey(d)); d.setDate(d.getDate() + 1); } }
+    const mx = Math.max(1, ...days.map(k => Math.max((by[k] || {}).s || 0, (by[k] || {}).q || 0)));
+    $('#c-days').innerHTML = days.map(k => { const c = by[k] || {s: 0, q: 0}; return `<div><b>${c.s}・${c.q}</b><span class="pair"><i class="s" style="height:${Math.max(2, c.s / mx * 104)}px"></i><i class="q" style="height:${Math.max(2, c.q / mx * 104)}px"></i></span>${md(k + 'T00:00')}</div>`; }).join('');
+    $('#k-days').textContent = days.length ? `${md(days[0] + 'T00:00')}〜${md(days[days.length - 1] + 'T00:00')}` : '';
+    $('#c-sv').innerHTML = SVC.map(q => chartHTML(AD.sv, q)).join('');
+    renderFree();
+    $('#c-sign').innerHTML = SGC.map(q => chartHTML(t.u, q)).join('');
+  }
+  async function adminDo(body){
+    if (!ENDPOINT) return {ok: true};
+    const j = await post(Object.assign({pw: AD.pw}, body));
+    if (!j || !j.ok) throw new Error((j && j.error) || 'ng');
+    return j;
+  }
+  // 要望書は公開のページに置かず、合言葉で開いた時だけ表から読み込む
+  function renderLetter(){ let h = '', ul = false; AD.letter.forEach(r => { const k = r && r.k, x = esc(r && r.x); if (k === 'li') { if (!ul) { h += '<ul>'; ul = true; } h += `<li>${x}</li>`; return; } if (ul) { h += '</ul>'; ul = false; } h += `<p${k === 'h' ? ' class="h"' : k === 'r' ? ' class="r"' : ''}>${x}</p>`; }); if (ul) h += '</ul>'; $('#ltext').innerHTML = h || '<p>（表の「要望書」のシートが空です）</p>'; }
+  function openAdmin(){ document.body.classList.add('admin-on'); $('#ad-line').hidden = !inLine; renderLetter(); renderAdmin(); updBar(); window.scrollTo(0, 0); }
+  function closeAdmin(){ document.body.classList.remove('admin-on'); AD = null; TPL = []; ['#c-sv', '#c-free', '#c-sign', '#c-days', '#c-dup', '#tpls', '#ltext'].forEach(s => $(s).innerHTML = ''); updBar(); }
+  $('#ad-close').addEventListener('click', closeAdmin);
+
+  $('#gate-f').addEventListener('submit', async e => {
+    e.preventDefault();
+    const pw = $('#pw').value.trim(), er = $('#gate-err'), go = $('#gate-go');
+    er.hidden = true; if (!pw) return;
+    go.disabled = true; go.textContent = '確かめ中…';
+    try {
+      let res;
+      if (ENDPOINT) res = await post({action: 'admin', pw});
+      else res = LOCAL_DEMO ? Object.assign({ok: true, dist: num(store.get('taisou-dist'), 100), paper: num(store.get('taisou-paper'), 0), deadline: store.get('taisou-deadline') || ''}, demoData()) : {ok: false, error: 'pw'};
+      if (!res || !res.ok) { const c = res && res.error; er.textContent = c === 'locked' ? '何度も違ったため、しばらく開けません。15分ほどしてから試してください。' : c === 'busy' ? '混み合っています。少し待ってから、もう一度押してください。' : '合言葉が違います。'; er.hidden = false; return; }
+      AD = {sign: normSign(res.sign || []), sv: normSv(res.sv || []), dist: Number(res.dist) || 0, paper: Number(res.paper) || 0, deadline: res.deadline || '', letter: Array.isArray(res.letter) ? res.letter : [], pw};
+      $('#pw').value = '';
+      openAdmin();
+    } catch (x) { er.textContent = 'つながりませんでした。電波の良い所で、もう一度押してください。'; er.hidden = false; }
+    finally { go.disabled = false; go.textContent = '開く'; }
+  });
+
+  $('#tpls').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-i]'); if (!b) return;
+    const ok = await copyText(TPL[+b.dataset.i][1]);
+    b.textContent = ok ? 'コピーしました' : 'できませんでした'; setTimeout(() => b.textContent = 'コピー', 2000);
+  });
+
+  $('#set-save').addEventListener('click', async e => {
+    const b = e.currentTarget, ci = v => Math.max(0, Math.min(99999, parseInt(v, 10) || 0));
+    const dist = ci($('#set-dist').value), paper = ci($('#set-paper').value), dv = $('#set-dead').value, deadline = /^\d{4}-\d{2}-\d{2}$/.test(dv) ? dv : '';
+    b.disabled = true; b.textContent = '保存中…';
+    try {
+      await adminDo({action: 'set', dist, paper, deadline});
+      if (!ENDPOINT) { store.set('taisou-dist', dist); store.set('taisou-paper', paper); store.set('taisou-deadline', deadline); }
+      Object.assign(AD, {dist, paper, deadline}); renderAdmin();
+      applyDeadline(deadline, !!deadline && todayJST() > deadline);
+      b.textContent = '保存しました';
+    } catch (x) { b.textContent = '保存できませんでした'; }
+    finally { b.disabled = false; setTimeout(() => b.textContent = '保存', 2000); }
+  });
+
+  $('#c-dup').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-k]'); if (!b) return;
+    const key = b.dataset.k, sep = b.dataset.sep === '1', rows = AD.sign.filter(r => r.key === key), prev = rows.map(r => r.sep);
+    rows.forEach(r => r.sep = sep); renderAdmin();
+    try { await adminDo({action: 'flag', key, sep}); }
+    catch (x) { rows.forEach((r, i) => r.sep = prev[i]); renderAdmin(); alert('保存できませんでした。もう一度押してください。'); }
+  });
+
+  $('#c-free').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-id]'); if (!b) return;
+    const r = AD.sv.find(x => x.id === b.dataset.id); if (!r) return;
+    const f = b.dataset.f, hide = !r.hide.includes(f), prev = r.hide.slice();
+    r.hide = hide ? [...r.hide, f] : r.hide.filter(x => x !== f); renderFree();
+    try { await adminDo({action: 'hide', id: r.id, field: f, hide}); }
+    catch (x) { r.hide = prev; renderFree(); alert('保存できませんでした。もう一度押してください。'); }
+  });
+
+  const printOK = () => { if (inLine) { $('#ad-line').hidden = false; $('#ad-line').scrollIntoView({behavior: 'smooth', block: 'center'}); return false; } return true; };
+  const asksList = () => $$('#asks li span').map(s => s.textContent.trim());
+
+  // 提出用：署名簿
+  $('#o-sign').addEventListener('click', () => {
+    if (!printOK()) return;
+    const t = totals(), rows = t.u, cnt = a => rows.filter(r => r.area === a).length;
+    const st = r => r.status.map(x => x === 'その他' && r.status_other ? `その他（${r.status_other}）` : x).join('、');
+    let h = `<section class="pg"><p class="pr">${wareki(new Date())}</p><p>新宿区 御中<br>新宿スポーツセンター運営会社 御中</p>
+      <h1>${esc(document.title)}</h1>${$$('#pet p').map(p => `<p>${esc(p.textContent)}</p>`).join('')}
+      <p><b>【要望事項】</b></p><ol class="pa">${asksList().map(a => `<li>${esc(a)}</li>`).join('')}</ol>
+      <p>上記の要望に賛同し、署名いたします。</p>
+      <p class="big">署名　${t.total} 名<span>（ウェブ ${t.web} 名${t.paper ? `・紙 ${t.paper} 名〔別添〕` : ''}）</span><span>ウェブの内訳：区内に住んでいる ${cnt(AREA[0])} 名・区内に通勤・通学 ${cnt(AREA[1])} 名・区外 ${cnt(AREA[2])} 名・回答なし ${t.web - cnt(AREA[0]) - cnt(AREA[1]) - cnt(AREA[2])} 名</span></p>
+      <p class="pr">新宿スポーツセンター体操教室 保護者有志</p></section>`;
+    h += `<section class="pg"><h2>署名者の一覧（ウェブ ${t.web} 名）</h2><table><thead><tr><th style="width:3.2em">No.</th><th style="width:11em">署名者氏名</th><th>現在・過去の受講状況（任意）</th><th style="width:9em">新宿区との関わり</th><th style="width:4em">署名日</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${esc(st(r))}</td><td>${esc(r.area)}</td><td>${md(r.ts)}</td></tr>`).join('')}</tbody></table></section>`;
+    doPrint(h);
+  });
+
+  // 提出用：アンケートの集計（「載せない」は外す）
+  $('#o-sum').addEventListener('click', () => {
+    if (!printOK()) return;
+    const rows = AD.sv, n = rows.length, span = n ? `${md(rows[0].ts)}〜${md(rows[n - 1].ts)}` : '';
+    let h = `<section class="pg"><p class="pr">${wareki(new Date())}</p><h1>新宿スポーツセンター 体操教室についての保護者アンケート<br>集計結果</h1>
+      <p>回答 ${n} 件（${span}）。お名前はいただいていない、無記名のアンケートです。</p>
+      ${SVC.map(q => { let note = ''; if (q.id === 'q13') { const s = ageStat(rows); note = s.n ? `（平均 ${s.avg.toFixed(1)} 歳・${s.n} 人分）` : ''; }
+        return `<h3>${esc(q.no)}　${esc(q.label)}${note}</h3><table class="st"><thead><tr><th>答え</th><th>件数</th><th>割合</th></tr></thead><tbody>${tally(rows, q).map(([l, c]) => `<tr><td>${esc(l)}</td><td>${c}</td><td>${pct(c, n)}%</td></tr>`).join('')}</tbody></table>`; }).join('')}</section>`;
+    SVT.forEach(q => { const a = rows.filter(r => r[q.id] && !r.hide.includes(q.id)).map(r => r[q.id]); if (a.length) h += `<section class="pg"><h2>${esc(q.no)}　${esc(q.label)}<small>${a.length} 件・個人が特定されないよう配慮しています。</small></h2><ol class="pv">${a.map(x => `<li>${esc(x)}</li>`).join('')}</ol></section>`; });
+    doPrint(h);
+  });
+
+  // 紙の署名用紙（白紙）
+  $('#o-paper').addEventListener('click', () => {
+    if (!printOK()) return;
+    const rows = Array.from({length: 12}, (_, i) => `<tr><td>${i + 1}</td><td></td><td></td><td></td></tr>`).join('');
+    doPrint(`<section class="pg"><h2>${esc(document.title)}</h2>
+      <p class="small"><b>要望事項</b></p><ol class="pa small">${asksList().map(a => `<li>${esc(a)}</li>`).join('')}</ol>
+      <p class="small">上記の要望に賛同し、署名いたします。（提出先：新宿区・新宿スポーツセンター運営会社）</p>
+      <table class="ps"><thead><tr><th style="width:2.8em">No.</th><th style="width:30%">署名者氏名（自筆）</th><th>住所</th><th style="width:24%">受講状況（任意）</th></tr></thead><tbody>${rows}</tbody></table>
+      <p class="small" style="margin-top:3mm">ご家族の方も、お一人ずつご記入ください。いただいたお名前とご住所は、この要望の提出のためだけに使います。</p>
+      <p class="pr small">新宿スポーツセンター体操教室 保護者有志</p></section>`);
+  });
+
+  $('#o-letter').addEventListener('click', () => { if (printOK()) doPrint(letterHtml()); });
+
+  // 控え：アンケートを1件ずつ
+  $('#o-svall').addEventListener('click', () => {
+    if (!printOK()) return;
+    const rows = AD.sv;
+    const cell = (r, q) => { let x = r[q.id]; if (Array.isArray(x)) x = x.map(s => q.cols === 'ages' ? ageLabel(s) : s).join('、'); if (q.other && r[q.id + '_other']) x += `（その他：${r[q.id + '_other']}）`; if (q.type === 'text' && x && r.hide.includes(q.id)) x += '　［提出には載せない］'; return x || '—'; };
+    doPrint(`<h2>アンケート全回答（${rows.length} 件）<small>取りまとめ役の控えです。外には出さないでください。</small></h2>` +
+      rows.map((r, i) => `<div class="card"><b>No.${i + 1}　${mdhm(r.ts)}</b><dl>${A.Q.map(q => `<dt>${esc(q.short)}</dt><dd>${esc(cell(r, q))}</dd>`).join('')}</dl></div>`).join(''));
+  });
+
+  function csv(head, lines, name){
+    const q = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    const body = [head, ...lines].map(a => a.map(q).join(',')).join('\r\n');
+    const blob = new Blob([String.fromCharCode(0xFEFF) + body], {type: 'text/csv;charset=utf-8'});
+    const a = document.createElement('a'), d = new Date();
+    a.href = URL.createObjectURL(blob); a.download = `${name}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.csv`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  }
+  $('#o-csv-s').addEventListener('click', () => {
+    const counted = new Set(totals().u);
+    csv(['No.', '署名日時', '署名者氏名', '受講状況', '受講状況（その他）', '新宿区との関わり', '数え方'],
+      AD.sign.map((r, i) => [i + 1, mdhm(r.ts), r.name, r.status.join('、'), r.status_other, r.area, counted.has(r) ? '数える' : '数えない（同じ名前の2件目以降）']), '署名');
+  });
+  $('#o-csv-q').addEventListener('click', () => {
+    const head = ['No.', '回答日時']; A.Q.forEach(q => { head.push(q.short); if (q.other) head.push(q.no + ' その他の中身'); }); head.push('提出に載せない');
+    csv(head, AD.sv.map((r, i) => { const a = [i + 1, mdhm(r.ts)]; A.Q.forEach(q => { const x = r[q.id]; a.push(Array.isArray(x) ? x.map(s => q.cols === 'ages' ? ageLabel(s) : s).join('、') : x); if (q.other) a.push(r[q.id + '_other']); }); a.push(r.hide.map(f => A.byId[f] ? A.byId[f].no : f).join('、')); return a; }), 'アンケート');
+  });
+
+  // ── 試しの見本の数字（ENDPOINT が空の時だけ）
+  function demoData(){
+    let s = 20261219; const rnd = () => (s = (s * 48271) % 2147483647) / 2147483647;
+    const pick = a => a[Math.floor(rnd() * a.length)];
+    const w = pairs => { let x = rnd(), acc = 0; for (const [v, p] of pairs) { acc += p; if (x < acc) return v; } return pairs[pairs.length - 1][0]; };
+    const some = pairs => { const o = pairs.filter(([, p]) => rnd() < p).map(([v]) => v); return o.length ? o : [pairs[0][0]]; };
+    const base = new Date(); base.setHours(0, 0, 0, 0); base.setDate(base.getDate() - 5);
+    const when = () => { const t = new Date(base); t.setDate(t.getDate() + w([[0, .32], [1, .24], [2, .15], [3, .11], [4, .1], [5, .08]])); t.setHours(7 + Math.floor(rnd() * 14), Math.floor(rnd() * 60)); return t.toISOString(); };
+    const SEI = ['佐藤','鈴木','高橋','田中','伊藤','渡辺','山本','小林','加藤','吉田','松本','井上','木村','清水','森','池田','橋本','石川','前田','藤田'];
+    const MEI = ['陽子','恵','美穂','直子','由美','香織','彩','麻衣','智子','真理','健太','大輔','翔','拓也','亮'];
+    const used = new Set(); const uname = () => { let n; do { n = `${pick(SEI)} ${pick(MEI)}`; } while (used.has(n)); used.add(n); return n; };
+    const sign = [];
+    for (let i = 0; i < 86; i++) sign.push({id: 's' + i, ts: when(), name: uname(), status: rnd() < .8 ? some([['現在通っている', .7], ['以前通っていた', .25], ['卒園・卒業などを機に通わなくなった', .12], ['パーソナルレッスンを受けたことがある', .06]]) : [], status_other: '', area: w([[AREA[0], .72], [AREA[1], .1], [AREA[2], .12], ['', .06]])});
+    // 二重の見本：同じ方が2回（空白の有り無し・全角の空白も同じと見る）
+    [[4, x => x], [17, x => x.replace(' ', '')], [33, x => x.replace(' ', '　')]].forEach(([i, f], k) => { const o = sign[i]; sign.push(Object.assign({}, o, {id: 'sd' + k, ts: new Date(Date.parse(o.ts) + 3600e3 * (2 + k * 3)).toISOString(), name: f(o.name)})); });
+    const CL = SV.find(q => q.id === 'q2').choices.map(valOf);
+    const V6 = ['できるようになるまで、根気よく付き合ってくださいます。', 'できたことをしっかり褒めてくれるので、娘が自信をつけました。', '挨拶や礼儀を大切にする指導で、家でも変化がありました。', '一人ひとりの性格に合わせて声をかけてくれます。', '厳しい時もありますが、必ずフォローしてくださいます。'];
+    const V8 = ['言葉遣いが強く聞こえる場面は、少し気になったことがあります。', '見学席から声が聞き取りにくい時があります。'];
+    const V11 = ['まずは他の保護者の声も聞いて、公平に判断してほしいです。', '子どもが毎週楽しみにしています。続けてほしいです。', '突然の中止で、子どもにどう説明すればよいか困っています。', '説明会を開いてほしいです。'];
+    const sv = [];
+    for (let i = 0; i < 58; i++) {
+      const k = w([['1人', .6], ['2人', .32], ['3人以上', .08]]), kn = k === '1人' ? 1 : k === '2人' ? 2 : 3;
+      const ages = []; while (ages.length < kn) { const a = String(2 + Math.floor(rnd() * 9)); if (!ages.includes(a)) ages.push(a); } ages.sort((a, b) => a - b);
+      const cls = []; while (cls.length < Math.min(kn, 2)) { const c = pick(CL.slice(0, 10)); if (!cls.includes(c)) cls.push(c); }
+      sv.push({id: 'v' + i, ts: when(), hide: [], q1: some([['現在通っている', .82], ['以前通っていた', .18], ['卒園・卒業などを機に通わなくなった', .1], ['パーソナルレッスンを受けたことがある', .07]]), q1_other: '', q2: cls, q2_other: '', q3: k,
+        q4: w([['半年未満', .08], ['半年〜1年', .14], ['1〜3年', .38], ['3〜5年', .22], ['5〜10年', .13], ['10年以上', .05]]),
+        q5: w([['とても満足している', .62], ['おおむね満足している', .24], ['良い面も改善してほしい面もある', .1], ['改善してほしい点が多い', .02], ['判断できない', .02]]),
+        q6: rnd() < .55 ? pick(V6) : '', q7: w([['昔から一貫して変わらないと感じる', .3], ['基本的な指導方針は変わらないと感じる', .3], ['時代や子どもたちに合わせて変化していると感じる', .2], ['以前と比べて変わったと感じる', .04], ['判断できない', .16]]),
+        q8: rnd() < .12 ? pick(V8) : '', q9: w([['とても残念であり、できるだけ早く再開してほしい', .7], ['指導方法などを改善したうえで再開してほしい', .16], ['今後の説明や対応を確認したうえで判断したい', .1], ['今回の判断はやむを得ないと思う', .02], ['その他', .02]]), q9_other: '',
+        q10: w([['現在の先生による指導の継続', .66], ['指導方法の改善を前提とした、現在の先生による指導の継続', .2], ['子どもたちが安心して通える環境を整えたうえでの教室再開', .08], ['先生が変わっても、教室自体は継続してほしい', .04], ['その他', .02]]), q10_other: '',
+        q11: rnd() < .4 ? pick(V11) : '', q12: w([['女性', .8], ['男性', .16], ['答えない', .04]]), q13: ages, q14: w([[AREA[0], .8], [AREA[1], .08], [AREA[2], .12]])});
+    }
+    const letter = [{k: 'p', x: '拝啓'}, {k: 'p', x: '（見本）本番では、表の「要望書」のシートに入れた発起人の要望書が、ここに出ます。文は表で直せます。公開のページには載せません。'}, {k: 'h', x: '要望事項'}, {k: 'li', x: '（見本）一つ目のお願い'}, {k: 'li', x: '（見本）二つ目のお願い'}, {k: 'r', x: '敬具'}];
+    return {sign, sv, letter};
+  }
+
+  // ── 始まり
+  renderSignMine();
+  const hadDraft = loadDraft();
+  svGate(hadDraft);
+  A.lens(); progress();
+  if (ENDPOINT) {
+    fetch(ENDPOINT + '?action=count').then(r => r.json()).then(j => {
+      if (!j || !j.ok) return;
+      if (typeof j.count === 'number' && j.count > 0) { $('#cnt').textContent = j.count; $('#count').hidden = false; }
+      applyDeadline(j.deadline || '', !!j.closed);
+    }).catch(() => {});
+  } else {
+    const d = store.get('taisou-deadline') || '';
+    applyDeadline(d, !!d && todayJST() > d);
+    if (/[?&]demo/.test(location.search)) { $('#cnt').textContent = uniq(normSign(demoData().sign)).length + num(store.get('taisou-paper'), 0); $('#count').hidden = false; }
+  }
+})();
