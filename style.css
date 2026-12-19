@@ -261,6 +261,23 @@ body.admin-on .mast,body.admin-on .page{display:none}
 .ltext .r{text-align:right}
 .ltext .h{margin-bottom:.2em;font-weight:800}
 .ltext ul{margin:0 0 .9em;padding-left:1.3em}
+.ltext .to{margin-bottom:.4em}
+.ltext .ttl{text-align:center;font-size:17px;font-weight:800;line-height:1.6;margin:1.3em 0 1.1em;word-break:keep-all;text-wrap:balance}
+.ltext .ki{text-align:center;margin:1.3em 0 .3em}
+.ltext ol.att{margin:0 0 .9em;padding-left:1.6em}
+.ph{color:var(--red);background:#fff0f0}
+.lt{margin-bottom:14px}
+.lt-bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin-bottom:14px}
+.lt-sel{flex:1 1 230px;min-width:0}
+.lt-sel span{display:block;font-size:13px;color:var(--sub)}
+.lt-sel select{width:100%;font:inherit;font-size:16px;font-weight:700;padding:8px 6px;border:2px solid var(--ink);border-radius:0;background:#fff;color:var(--ink)}
+.lt-btns{display:flex;flex-wrap:wrap;gap:8px}
+.lt-btns .vt{font-size:13.5px;padding:8px 12px}
+.lt-f{margin-bottom:4px}
+.lt-f .w{grid-column:1/-1}
+.lt-f input{font-size:16px}
+.lt-st{min-height:1.5em;margin:0 0 4px;font-size:13.5px;font-weight:700}
+.lt-st.ng{color:var(--red)}
 .letter-btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
 .outs{display:grid;gap:10px}
 @media (min-width:760px){.outs{grid-template-columns:1fr 1fr}}
@@ -305,6 +322,12 @@ body.admin-on .mast,body.admin-on .page{display:none}
   #print .pl .r{text-align:right}
   #print .pl .h{font-weight:800;margin-bottom:1mm}
   #print .pl ul{margin:0 0 3.5mm;padding-left:6mm}
+  #print .pl .to{margin:0 0 2mm;font-weight:700}
+  #print .pl .fr{margin:4mm 0 0}
+  #print .pl .ttl{text-align:center;font-size:15pt;font-weight:800;line-height:1.5;margin:7mm 0 6mm;word-break:keep-all;text-wrap:balance}
+  #print .pl .ki{text-align:center;margin:5mm 0 2mm}
+  #print .pl ol.att{margin:0 0 3mm;padding-left:7mm}
+  #print .ph{color:#c00;background:#fff0f0;font-weight:700}
 }
 
 /* 受付のお礼（取りまとめ役からの一言） */
