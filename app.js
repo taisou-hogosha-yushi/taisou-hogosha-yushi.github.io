@@ -78,7 +78,7 @@
     if (q.sec) return `<div class="sec-h"><h3>${esc(q.sec)}</h3>${q.note ? `<p>${esc(q.note)}</p>` : ''}</div>`;
     const tag = q.type === 'text' ? '<span class="opt">書かなくても大丈夫</span>' : q.opt ? '<span class="opt">任意</span>' : '';
     const lg = `<legend><span class="no">${q.no}</span>${esc(q.label)}${tag}${q.hint ? `<span class="hint">${esc(q.hint)}</span>` : ''}</legend>`;
-    if (q.type === 'name') return `<fieldset data-q="${q.id}">${lg}<label class="field"><span>氏名</span><input type="text" name="name" autocomplete="name" maxlength="40" placeholder="例）山田 花子"></label>${q.dup ? '<p class="err" id="s-dup" hidden></p>' : ''}</fieldset>`;
+    if (q.type === 'name') return `<fieldset data-q="${q.id}">${lg}<label class="field"><span>氏名</span><input type="text" name="name" autocomplete="name" maxlength="40" placeholder="例）山田 花子"></label><p class="hint nm-pre" hidden></p>${q.dup ? '<p class="err" id="s-dup" hidden></p>' : ''}</fieldset>`;
     if (q.type === 'text') return `<fieldset data-q="${q.id}">${lg}<label class="field"><textarea name="${q.id}" maxlength="1000"></textarea><span class="len"><b data-len="${q.id}">0</b> / 1000字</span></label></fieldset>`;
     if (q.type === 'agree') return `<fieldset data-q="${q.id}">${lg}<label class="agree"><input type="checkbox" name="agree"><span>${q.text}</span></label></fieldset>`;
     const cls = q.cols === 'ages' ? 'ages' : q.cols === 2 ? 'two' : q.cols === 3 ? 'three' : '';
@@ -111,6 +111,8 @@
     });
     el.addEventListener('input', onChange); el.addEventListener('change', onChange);
     const txt = n => ((el.elements[n] && el.elements[n].value) || '').trim();
+    const nmHint = el.querySelector('.nm-pre');
+    if (el.elements.name && nmHint) el.elements.name.addEventListener('input', () => { nmHint.hidden = true; });
     const isDone = id => { const q = byId[id]; if (q.type === 'name') return !!txt('name'); if (q.type === 'agree') return el.elements.agree.checked; return picks[id].length > 0; };
     return {
       Q, byId, picks, req, order, paint, txt, isDone, el,
@@ -134,9 +136,12 @@
           else if (q.type === 'text') el.elements[q.id].value = o[q.id] || '';
           else if (q.type === 'name') el.elements.name.value = o.name || '';
         });
+        if (nmHint) nmHint.hidden = true;
         onChange();
       },
-      reset(){ Object.keys(picks).forEach(id => { picks[id] = []; paint(id); }); el.reset(); el.querySelectorAll('fieldset.miss').forEach(x => x.classList.remove('miss')); onChange(); },
+      // お名前が空の時だけ入れる（書き直せる）
+      preName(name, msg){ const ni = el.elements.name; if (!ni || !name || ni.value.trim()) return; ni.value = name; if (nmHint) { nmHint.textContent = msg; nmHint.hidden = false; } onChange(); },
+      reset(){ Object.keys(picks).forEach(id => { picks[id] = []; paint(id); }); el.reset(); if (nmHint) nmHint.hidden = true; el.querySelectorAll('fieldset.miss').forEach(x => x.classList.remove('miss')); onChange(); },
       lens(){ el.querySelectorAll('[data-len]').forEach(b => { b.textContent = (el.elements[b.dataset.len].value || '').length; }); }
     };
   }
@@ -224,7 +229,7 @@
       onSend: async () => {
         await send({action: 'sign', id: p.id, ek: p.ek, name: v.name, status: v.status, status_other: v.status_other, area: v.area, agree: true, website: v.website});
         mine.sign.push({id: p.id, ek: p.ek, name: v.name, ts: new Date().toISOString()}); saveMine(); sPending = null;
-        renderSignMine();
+        renderSignMine(); crossName();
         $('#sign-sec').classList.add('done'); $('#sign-sec').scrollIntoView({behavior: 'smooth', block: 'start'});
       }
     });
@@ -287,13 +292,19 @@
       onSend: async () => {
         await send(Object.assign({action: 'survey', id: ids.id, ek: ids.ek}, v));
         mine.sv = {id: ids.id, ek: ids.ek, ts: new Date().toISOString(), ans: v}; saveMine();
-        qPending = null; svMode = 'new'; store.del(DKEY); modeLine('');
+        qPending = null; svMode = 'new'; store.del(DKEY); modeLine(''); crossName();
         $('#survey-sec').classList.add('done'); updBar();
         $('#survey-sec').scrollIntoView({behavior: 'smooth', block: 'start'});
       }
     });
   }
   $('#q-go').addEventListener('click', askSurvey);
+  // 同じ端末で署名とアンケートの両方に答える時、お名前を二度書かなくてよいように入れておく（12/19 本人「手間をはぶかせよう」）
+  // 書き直せる。家族が続けて署名する時・「別の方の回答」の時は、ほかの方なので入れない
+  function crossName(){
+    if (!mine.sv && svMode === 'new' && mine.sign.length) A.preName(mine.sign[mine.sign.length - 1].name, '署名でいただいたお名前を入れておきました。ほかの方が答える時は、書き直してください。');
+    if (!mine.sign.length && mine.sv && mine.sv.ans && mine.sv.ans.name) S.preName(mine.sv.ans.name, 'アンケートでいただいたお名前を入れておきました。ほかの方が署名する時は、書き直してください。');
+  }
   $('#bar-go').addEventListener('click', askSurvey);
   if ('IntersectionObserver' in window) new IntersectionObserver(es => es.forEach(e => { svVisible = e.isIntersecting; updBar(); }), {rootMargin: '-35% 0px -35% 0px'}).observe($('#survey-sec'));
 
@@ -767,6 +778,7 @@
   renderSignMine();
   const hadDraft = loadDraft();
   svGate(hadDraft);
+  crossName();
   A.lens(); progress();
   if (ENDPOINT) {
     fetch(ENDPOINT + '?action=count').then(r => r.json()).then(j => {
