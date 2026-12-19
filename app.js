@@ -290,7 +290,9 @@
       document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch(_) {} ta.remove(); return ok;
     }
   }
-  const letterText = () => $$('#ltext > *').map(el => el.tagName === 'UL' ? [...el.children].map(li => '・' + li.textContent.trim()).join('\n') : el.textContent.trim()).join('\n\n');
+  // コピー用の文：改行はそのまま、まだ空の欄（赤）は〔 〕で囲む
+  const plain = el => { const c = el.cloneNode(true); c.querySelectorAll('.ph').forEach(s => { s.textContent = `〔${s.textContent}〕`; }); c.querySelectorAll('br').forEach(b => b.replaceWith('\n')); return c.textContent.split('\n').map(s => s.trim()).join('\n').trim(); };
+  const letterText = () => $$('#ltext > *').map(el => el.tagName === 'UL' ? [...el.children].map(li => '・' + plain(li)).join('\n') : el.tagName === 'OL' ? [...el.children].map((li, i) => `${i + 1}. ${plain(li)}`).join('\n') : plain(el)).join('\n\n');
   $('#l-copy').addEventListener('click', async e => {
     const b = e.currentTarget, ok = await copyText(letterText());
     b.textContent = ok ? 'コピーしました' : 'コピーできませんでした'; setTimeout(() => b.textContent = '文をコピー', 2200);
@@ -404,17 +406,99 @@
     $('#c-sv').innerHTML = SVC.map(q => chartHTML(AD.sv, q)).join('');
     renderFree();
     $('#c-sign').innerHTML = SGC.map(q => chartHTML(t.u, q)).join('');
+    renderLetter();   // 紙の数などを直したら、要望書の「記」もすぐ今の数にする
   }
-  async function adminDo(body){
+  // pw を渡した時はそれを使う（保存を待つ間に閉じても、その保存は送り切る）
+  async function adminDo(body, pw){
     if (!ENDPOINT) return {ok: true};
-    const j = await post(Object.assign({pw: AD.pw}, body));
+    const j = await post(Object.assign({pw: pw || (AD && AD.pw)}, body));
     if (!j || !j.ok) throw new Error((j && j.error) || 'ng');
     return j;
   }
   // 要望書は公開のページに置かず、合言葉で開いた時だけ表から読み込む
-  function renderLetter(){ let h = '', ul = false; AD.letter.forEach(r => { const k = r && r.k, x = esc(r && r.x); if (k === 'li') { if (!ul) { h += '<ul>'; ul = true; } h += `<li>${x}</li>`; return; } if (ul) { h += '</ul>'; ul = false; } h += `<p${k === 'h' ? ' class="h"' : k === 'r' ? ' class="r"' : ''}>${x}</p>`; }); if (ul) h += '</ul>'; $('#ltext').innerHTML = h || '<p>（表の「要望書」のシートが空です）</p>'; }
-  function openAdmin(){ document.body.classList.add('admin-on'); $('#ad-line').hidden = !inLine; renderLetter(); renderAdmin(); updBar(); window.scrollTo(0, 0); }
-  function closeAdmin(){ document.body.classList.remove('admin-on'); AD = null; TPL = []; ['#c-sv', '#c-free', '#c-sign', '#c-days', '#c-dup', '#tpls', '#ltext'].forEach(s => $(s).innerHTML = ''); updBar(); }
+  // 本文（表）の前に日付・宛先・差出人・表題、後ろに「記」（署名簿の人数・アンケートの件数は自動）を付ける
+  function renderLetter(){ if (!AD) return; let h = '', ul = false; AD.letter.forEach(r => { const k = r && r.k, x = esc(r && r.x); if (k === 'li') { if (!ul) { h += '<ul>'; ul = true; } h += `<li>${x}</li>`; return; } if (ul) { h += '</ul>'; ul = false; } h += `<p${k === 'h' ? ' class="h"' : k === 'r' ? ' class="r"' : ''}>${x}</p>`; }); if (ul) h += '</ul>'; const box = $('#ltext'); if (!box) return; box.innerHTML = h ? frameTop(ltCur()) + h + frameEnd() : '<p>（表の「要望書」のシートが空です）</p>'; }
+
+  // ── 要望書の外枠（日付・宛先・差出人など）。取りまとめ役が欄で直し、テンプレとして10個まで受け口に残す
+  const LT_MAX = 10;
+  const LT_LEN = {nm: 30, d: 10, ttl: 80, co: 60, cot: 30, con: 40, ku: 40, grp: 60, rep: 40, ct: 100};
+  const LT_NEW = () => ({nm: '', d: '', ttl: '新宿スポーツセンター体操教室の継続・再開に関する要望書', co: '', cot: '代表取締役', con: '', ku: '', grp: '新宿スポーツセンター体操教室 保護者有志一同', rep: '', ct: ''});
+  const LT_PH = {ttl: '表題', co: '運営会社の名前', cot: '役職', con: 'お名前', ku: '担当課の名前', grp: '差出人の名前', rep: 'お名前', ct: 'メールなど'};
+  let LT = [], LTI = 0, ltQ = Promise.resolve();   // LT＝10個の枠（null＝空き）・LTI＝いま開いている枠・ltQ＝保存を1つずつ順に送る
+  const ltCur = () => LT[LTI] || (LT[LTI] = LT_NEW());
+  const ltS = (t, k) => String((t && t[k]) || '').trim();
+  const ltV = (t, k) => { const v = ltS(t, k); return v ? esc(v) : `<span class="ph">${LT_PH[k]}</span>`; };
+  const ltDate = t => { const d = ltS(t, 'd'); if (/^\d{4}-\d{2}-\d{2}$/.test(d)) { const [y, m, dd] = d.split('-').map(Number); return wareki(new Date(y, m - 1, dd)); } return wareki(new Date()); };
+  // 表題は言葉の切れ目でだけ折る（長くしても「要望/書」のような泣き別れにしない）
+  const phrase = s => { try { const sg = new Intl.Segmenter('ja', {granularity: 'word'}); return [...sg.segment(s)].map(x => esc(x.segment)).join('<wbr>'); } catch (e) { return esc(s); } };
+  function frameTop(t){
+    // 宛先は書いた方だけを出す（両方とも空なら、両方を赤で出す）
+    const co = ltS(t, 'co') || ltS(t, 'con'), ku = ltS(t, 'ku'), both = !co && !ku, grp = ltS(t, 'grp'), ttl = ltS(t, 'ttl');
+    return `<p class="r">${ltDate(t)}</p>`
+      + (co || both ? `<p class="to">${ltV(t, 'co')}<br>${ltV(t, 'cot')} ${ltV(t, 'con')} 様</p>` : '')
+      + (ku || both ? `<p class="to">新宿区 ${ltV(t, 'ku')} 御中</p>` : '')
+      + `<p class="r fr">${grp ? grp.split(/\s+/).map(esc).join('<br>') : ltV(t, 'grp')}<br>代表 ${ltV(t, 'rep')}<br>連絡先 ${ltV(t, 'ct')}</p>`
+      + `<p class="ttl">${ttl ? phrase(ttl) : ltV(t, 'ttl')}</p>`;
+  }
+  function frameEnd(){
+    const tt = totals();
+    return `<p class="ki">記</p><ol class="att"><li>署名簿　${tt.total} 名${tt.paper ? `（ウェブ ${tt.web} 名・紙 ${tt.paper} 名）` : ''}</li>${tt.nq ? `<li>保護者アンケートの結果　${tt.nq} 件</li>` : ''}</ol><p class="r">以上</p>`;
+  }
+  // 前の版の index.html が端末に残っていても止まらないよう、テンプレの部品は「あれば」触る
+  const on = (s, ev, f) => { const el = $(s); if (el) el.addEventListener(ev, f); };
+  const ltSt = (m, ng) => { const s = $('#lt-st'); if (!s) return; s.textContent = m; s.classList.toggle('ng', !!ng); };
+  // 消している間は、テンプレのボタン・選び口・欄を押せなくする
+  const ltLock = b => $$('.lt button, #lt-sel, #lt-f [data-k]').forEach(el => { el.disabled = b; });
+  let ltBusy = false;
+  function ltSelect(){ const s = $('#lt-sel'); if (!s) return; s.innerHTML = LT.map((t, i) => t ? `<option value="${i}"${i === LTI ? ' selected' : ''}>${i + 1}　${esc(t.nm || '名前なし')}</option>` : '').join(''); }
+  function ltOpen(i){ LTI = i; const t = ltCur(); $$('#lt-f [data-k]').forEach(el => { el.value = t[el.dataset.k] || ''; }); ltSelect(); renderLetter(); }
+  // 前の保存がしくじっても、次の保存は止めない
+  const ltRun = f => (ltQ = ltQ.catch(() => {}).then(f));
+  const ltKeep = (arr = LT) => { if (!ENDPOINT) store.set('taisou-ltpl', JSON.stringify(arr)); };
+  // 送る時の最新の中身を、その枠に保存する（途中で別のテンプレに切り替えても、枠は取り違えない）
+  // 合言葉と10個の枠は呼んだ時に取っておく＝保存を待つ間に「閉じる」を押しても、最後の直しは送り切る
+  const ltSave = i => {
+    const pw = AD && AD.pw, arr = LT; if (!pw) return ltQ;
+    return ltRun(async () => {
+      const t = arr[i]; if (!t) return;
+      ltSt('保存中…');
+      try { await adminDo({action: 'ltpl', i, t: Object.assign({}, t)}, pw); ltKeep(arr); const d = new Date(); ltSt(`保存しました（${pad(d.getHours())}:${pad(d.getMinutes())}）`); }
+      catch (x) { ltSt('保存できませんでした。電波の良い所で、欄をもう一度直してください。', true); }
+    });
+  };
+  on('#lt-f', 'input', e => { const k = e.target.dataset.k; if (!k || !AD || ltBusy) return; ltCur()[k] = e.target.value.slice(0, LT_LEN[k]); if (k === 'nm') ltSelect(); renderLetter(); });
+  on('#lt-f', 'change', e => { if (e.target.dataset.k && AD && !ltBusy) ltSave(LTI); });
+  on('#lt-sel', 'change', e => { if (ltBusy) return; ltOpen(+e.target.value); ltSt(''); });
+  function ltMake(t){
+    if (!AD || ltBusy) return;
+    const i = LT.findIndex(x => !x);
+    if (i < 0) { ltSt('テンプレは10個までです。使わない物を消してから作ってください。', true); return; }
+    LT[i] = t; ltOpen(i); ltSave(i); const nm = $('#lt-f [data-k="nm"]'); if (nm) nm.focus();
+  }
+  on('#lt-new', 'click', () => ltMake(LT_NEW()));
+  on('#lt-dup', 'click', () => { if (!AD || ltBusy) return; const c = Object.assign({}, ltCur()); c.nm = c.nm ? (c.nm + 'の写し').slice(0, LT_LEN.nm) : ''; ltMake(c); });
+  on('#lt-del', 'click', async () => {
+    if (!AD || ltBusy) return;
+    const i = LTI, name = ltCur().nm || '名前なし', pw = AD.pw, arr = LT;
+    if (!confirm(`テンプレ「${name}」を消しますか？（元に戻せません）`)) return;
+    ltBusy = true; ltLock(true);
+    try { await ltRun(() => adminDo({action: 'ltpl', i, del: true}, pw)); }
+    catch (x) { ltBusy = false; ltLock(false); if (AD) ltSt('消せませんでした。もう一度押してください。', true); return; }
+    ltBusy = false; ltLock(false);
+    arr[i] = null; ltKeep(arr);
+    if (!AD || arr !== LT) return;   // 消す間に閉じていたら、何もしない
+    if (LTI === i) { const j = LT.findIndex(Boolean); ltOpen(j >= 0 ? j : 0); } else ltSelect();
+    ltSt(`「${name}」を消しました`);
+  });
+
+  function openAdmin(){
+    document.body.classList.add('admin-on'); $('#ad-line').hidden = !inLine;
+    LT = Array.from({length: LT_MAX}, (_, i) => { const t = AD.ltpl && AD.ltpl[i]; return t && typeof t === 'object' ? Object.assign({}, t) : null; });
+    const j = LT.findIndex(Boolean); ltSt(''); ltOpen(j >= 0 ? j : 0);
+    renderAdmin(); updBar(); window.scrollTo(0, 0);
+  }
+  // 閉じたら、名前やメールが入る所（印刷用の中身も）を全部空にする
+  function closeAdmin(){ document.body.classList.remove('admin-on'); AD = null; TPL = []; LT = []; LTI = 0; ltBusy = false; ltLock(false); ['#c-sv', '#c-free', '#c-sign', '#c-days', '#c-dup', '#tpls', '#ltext', '#lt-sel', '#print'].forEach(s => { const el = $(s); if (el) el.innerHTML = ''; }); $$('#lt-f [data-k]').forEach(el => { el.value = ''; }); ltSt(''); updBar(); }
   $('#ad-close').addEventListener('click', closeAdmin);
 
   $('#gate-f').addEventListener('submit', async e => {
@@ -425,9 +509,9 @@
     try {
       let res;
       if (ENDPOINT) res = await post({action: 'admin', pw});
-      else res = LOCAL_DEMO ? Object.assign({ok: true, dist: num(store.get('taisou-dist'), 100), paper: num(store.get('taisou-paper'), 0), deadline: store.get('taisou-deadline') || '', soft: store.get('taisou-soft') === '1'}, demoData()) : {ok: false, error: 'pw'};
+      else res = LOCAL_DEMO ? Object.assign({ok: true, dist: num(store.get('taisou-dist'), 100), paper: num(store.get('taisou-paper'), 0), deadline: store.get('taisou-deadline') || '', soft: store.get('taisou-soft') === '1', ltpl: (() => { try { return JSON.parse(store.get('taisou-ltpl') || '[]'); } catch (e2) { return []; } })()}, demoData()) : {ok: false, error: 'pw'};
       if (!res || !res.ok) { const c = res && res.error; er.textContent = c === 'locked' ? '何度も違ったため、しばらく開けません。15分ほどしてから試してください。' : c === 'busy' ? '混み合っています。少し待ってから、もう一度押してください。' : '合言葉が違います。'; er.hidden = false; return; }
-      AD = {sign: normSign(res.sign || []), sv: normSv(res.sv || []), dist: Number(res.dist) || 0, paper: Number(res.paper) || 0, deadline: res.deadline || '', soft: !!res.soft, letter: Array.isArray(res.letter) ? res.letter : [], pw};
+      AD = {sign: normSign(res.sign || []), sv: normSv(res.sv || []), dist: Number(res.dist) || 0, paper: Number(res.paper) || 0, deadline: res.deadline || '', soft: !!res.soft, letter: Array.isArray(res.letter) ? res.letter : [], ltpl: Array.isArray(res.ltpl) ? res.ltpl : [], pw};
       $('#pw').value = '';
       openAdmin();
     } catch (x) { er.textContent = 'つながりませんでした。電波の良い所で、もう一度押してください。'; er.hidden = false; }
