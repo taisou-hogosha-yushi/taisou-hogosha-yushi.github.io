@@ -10,7 +10,7 @@ html{-webkit-text-size-adjust:100%;scroll-padding-top:14px}
 body{margin:0;background:#fff;color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.85;letter-spacing:.02em;line-break:strict;overflow-wrap:anywhere}
 h1,h2,h3,legend,.cta,.btn,.choice,.rules b,.thanks h3,.dlg h3,.meta dd,figcaption{word-break:auto-phrase}
 /* 短い文は言葉の途中で切らない（長い本文の段落は右をそろえるため今のまま） */
-li,label,.rules li,.pv li,.lead,.thanks p,.dlg p,.dlg dd,.sum dd,.act small,.closed-note,.mine p,.mode,.err,.ad-note,small{word-break:auto-phrase}
+li,label,.cta-note,.rules li,.pv li,.lead,.thanks p,.dlg p,.dlg dd,.sum dd,.act small,.closed-note,.mine p,.mode,.err,.ad-note,small{word-break:auto-phrase}
 a{color:inherit}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 
@@ -35,6 +35,7 @@ a{color:inherit}
 .cta.solid{background:var(--ink);color:#fff}
 @media (max-width:519px){.ctas{grid-template-columns:1fr}.cta{padding:12px 16px}}
 .cta:active{transform:translateY(1px)}
+.cta-note{margin:12px 0 0;font-size:13.5px;line-height:1.75}
 
 /* ── 本文 */
 .page{max-width:1080px;margin:0 auto;padding:0 20px 120px}
@@ -48,7 +49,7 @@ a{color:inherit}
   .rail .kn{font-family:var(--head);font-weight:800}
   .mast{padding-bottom:30px}
   .mast-row{grid-template-columns:minmax(0,520px) auto;justify-content:space-between}
-  .ctas{max-width:640px}
+  .ctas,.cta-note{max-width:640px}
 }
 .part{border-top:2px solid var(--ink);margin-top:40px;padding-top:26px}
 .part:first-child{border-top:0;margin-top:8px}
@@ -150,7 +151,7 @@ fieldset.miss .choices,fieldset.miss .field,fieldset.miss .agree{box-shadow:0 0 
 .stamp{position:absolute;right:16px;top:-14px;width:68px;height:68px;border:2.5px solid var(--red);border-radius:50%;background:#fff;color:var(--red);display:flex;align-items:center;justify-content:center;font-family:var(--head);font-weight:800;font-size:18px;letter-spacing:.1em;transform:rotate(-12deg)}
 .closed-note{display:none}
 body.closed .closed-note{display:block;border:2px solid var(--red);color:var(--red);font-weight:700;padding:14px;margin-top:16px}
-body.closed form,body.closed .act,body.closed .ctas,body.closed .rules,body.closed #rules{display:none}
+body.closed form,body.closed .act,body.closed .ctas,body.closed .cta-note,body.closed .rules,body.closed #rules{display:none}
 
 .pv{margin:0;padding-left:1.2em}
 .pv li{margin-bottom:.6em}
