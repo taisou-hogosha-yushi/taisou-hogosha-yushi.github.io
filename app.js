@@ -306,14 +306,20 @@
   window.addEventListener('afterprint', () => { $('#print').innerHTML = ''; });
 
   // ── 締め切り（取りまとめ役が画面から変えられる）
+  // soft＝締め切りは目安（過ぎても閉じず、追加の署名として受け付ける）
   let DEADLINE = '';
-  function applyDeadline(d, closed){
+  function applyDeadline(d, closed, soft){
     DEADLINE = d || '';
-    const el = $('#due'), row = el.closest('[data-due]') || el;
-    if (DEADLINE) { const l = daysLeft(DEADLINE); el.innerHTML = esc(fmtDate(DEADLINE)) + (closed ? '' : l > 0 ? ` <span class="left">あと${l}日</span>` : l === 0 ? ' <span class="left">今日まで</span>' : ''); row.hidden = false; }
+    const el = $('#due'), row = el.closest('[data-due]') || el, dt = row.querySelector('dt');
+    if (dt) dt.innerHTML = soft && DEADLINE ? '締め切り<span class="dt-sub">（目安）</span>' : '締め切り';
+    if (DEADLINE) { const l = daysLeft(DEADLINE); el.innerHTML = esc(fmtDate(DEADLINE)) + (closed ? '' : l > 0 ? ` <span class="left">あと${l}日</span>` : l === 0 ? ' <span class="left">今日まで</span>' : soft ? ' <span class="left">追加で受付中</span>' : ''); row.hidden = false; }
     else row.hidden = true;
     document.body.classList.toggle('closed', !!closed); updBar();
   }
+  // 公開のページと外に貼る文に署名の数を出すのは、この数を超えてから（受け口 コード.gs の SHOW_MIN と同じ数にする）
+  const SHOW_MIN = 50;
+  // 受付日時（+09:00 付きの文字）を、日本時間の日付 YYYY-MM-DD にする
+  const jstDay = ts => { const t = Date.parse(ts); return isNaN(t) ? '' : new Date(t + 9 * 3600e3).toISOString().slice(0, 10); };
 
   // ── 取りまとめ役の画面
   let AD = null, TPL = [];
@@ -323,10 +329,15 @@
   const byTs = (a, b) => new Date(a.ts) - new Date(b.ts);
   const normSign = rows => rows.map(r => ({id: String(r.id || ''), ts: r.ts, name: String(r.name || ''), key: r.key ? String(r.key) : nkey(r.name), status: list(r.status), status_other: r.status_other || '', area: r.area || '', sep: !!r.sep})).sort(byTs);
   const normSv = rows => rows.map(r => { const o = {id: String(r.id || ''), ts: r.ts, hide: list(r.hide)}; A.Q.forEach(q => { o[q.id] = q.type === 'many' ? list(r[q.id]) : String(r[q.id] ?? ''); if (q.other) o[q.id + '_other'] = r[q.id + '_other'] || ''; }); return o; }).sort(byTs);
-  // 同じ名前は1つに数える（「別の人」にした組は全部数える）
-  const uniq = rows => { const seen = new Set(); return rows.filter(r => { if (r.sep) return true; if (seen.has(r.key)) return false; seen.add(r.key); return true; }); };
+  // 同じ名前は1つに数える（「別の人」にした行は全部数える。その後に届いた印のない同じ名前は、決めるまで2件目として数えない＝受け口の signTotal_ と同じ）
+  const uniq = rows => { const seen = new Set(); return rows.filter(r => { if (r.sep) { seen.add(r.key); return true; } if (seen.has(r.key)) return false; seen.add(r.key); return true; }); };
   const groups = rows => { const g = new Map(); rows.forEach(r => { if (!g.has(r.key)) g.set(r.key, []); g.get(r.key).push(r); }); return [...g.values()].filter(a => a.length > 1); };
   function totals(){ const u = uniq(AD.sign), web = u.length, paper = AD.paper || 0; return {u, web, paper, total: web + paper, ward: u.filter(r => r.area === AREA[0]).length, nq: AD.sv.length}; }
+  // 目安の締め切りの時は、ウェブの署名を「目安の日まで（1回目）」と「その後（追加）」に分ける（同じ名前は全体で1つ＝重ならない）
+  const dlMD = s => s ? `${+s.slice(5, 7)}/${+s.slice(8, 10)}` : '';
+  // 目安の時か、締め切りの日より後の署名が1件でもある時（目安を外して締めた後も、追加の分を出せる）
+  const splitOK = () => !!(AD && AD.deadline && (AD.soft || AD.sign.some(r => jstDay(r.ts) > AD.deadline)));
+  function signParts(t){ const later = r => { const d = jstDay(r.ts); return !!d && d > AD.deadline; }; return {first: t.u.filter(r => !later(r)), more: t.u.filter(later)}; }
   function tally(rows, q){ return q.choices.map(valOf).map(v => [showOf(q, v), rows.filter(r => [].concat(r[q.id]).includes(v)).length]); }
   function ageStat(rows){ const nums = rows.flatMap(r => r.q13.map(Number)); return {n: nums.length, avg: nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0}; }
   const shortV = v => { const m = String(v).match(/^(\S+曜日) (\S+) (.+)$/); return m ? `${m[1].replace('曜日', '')} ${m[2]} ${m[3]}` : v; };
@@ -337,14 +348,22 @@
     return `<figure class="chart"><figcaption>${esc(q.short)}${extra}</figcaption>${tally(rows, q).map(([l, c]) => `<div class="hb"><span>${esc(shortV(l))}</span><span class="t"><i style="width:${pct(c, n)}%"></i></span><span class="n">${c}<small>${pct(c, n)}%</small></span></div>`).join('')}</figure>`;
   }
   function tplTexts(t){
-    const now = new Date(), dl = AD.deadline ? fmtDate(AD.deadline) : '〇月〇日（〇）', left = AD.deadline ? daysLeft(AD.deadline) : null;
-    const push = left === null || left < 0 ? '締め切りが近づいてきました。' : left === 0 ? '署名とアンケートは、今日が締め切りです。' : `締め切り（${dl}）まで、あと${left}日です。`;
-    return [
-      ['途中経過', `署名とアンケートへのご協力、ありがとうございます。\n${now.getMonth() + 1}月${now.getDate()}日 ${now.getHours()}時の時点で、署名 ${t.total}名（うち新宿区にお住まいの方 ${t.ward}名）、アンケート ${t.nq}件が集まりました。\nまだの方は、お手すきの時にお願いします。署名は名前だけで30秒、アンケートは名前なしで約3分です。\n施設・区・先生への個別のお問い合わせは控えて、窓口は取りまとめ役にお任せください。\n締め切り：${dl}\n${shareUrl}`],
+    const now = new Date(), dl = AD.deadline ? fmtDate(AD.deadline) : '〇月〇日（〇）', left = AD.deadline ? daysLeft(AD.deadline) : null, soft = AD.soft && !!AD.deadline;
+    const push = soft
+      ? (left === null || left < 0 ? '引き続き、追加の署名とアンケートを受け付けています。' : left === 0 ? '今日が、1回目のとりまとめの目安の日です。' : `1回目のとりまとめの目安（${dl}）まで、あと${left}日です。`)
+      : (left === null || left < 0 ? '締め切りが近づいてきました。' : left === 0 ? '署名とアンケートは、今日が締め切りです。' : `締め切り（${dl}）まで、あと${left}日です。`);
+    // 署名が SHOW_MIN（50名）を超えるまでは、外に貼る文にも数を入れない（ページと同じ決まり）
+    const show = t.total > SHOW_MIN;
+    const sp = soft && splitOK() ? signParts(t) : null, firstTotal = sp ? sp.first.length + t.paper : t.total;
+    const thanksN = show ? 'ここまで署名 ' + t.total + '名・アンケート ' + t.nq + '件、本当にありがとうございます。' : 'ここまでご協力いただいた皆さま、本当にありがとうございます。';
+    const tpl = [
+      ['途中経過', `署名とアンケートへのご協力、ありがとうございます。\n${show ? `${now.getMonth() + 1}月${now.getDate()}日 ${now.getHours()}時の時点で、署名 ${t.total}名（うち新宿区にお住まいの方 ${t.ward}名）、アンケート ${t.nq}件が集まりました。` : '署名とアンケートが、少しずつ集まっています。'}\nまだの方は、お手すきの時にお願いします。署名は名前だけで30秒、アンケートは名前なしで約3分です。\n施設・区・先生への個別のお問い合わせは控えて、窓口は取りまとめ役にお任せください。\n${soft ? `締め切りの目安：${dl}（過ぎても、追加の署名として受け付けます）` : `締め切り：${dl}`}\n${shareUrl}`],
       ['ほかのグループ・SNS に広める時', `区の施設で続いてきた、子どもの体操教室の継続・再開を願う、保護者有志の署名です。\nどなたかを責めるためではなく、子どもたちと先生が、これまでどおり教室を続けられるように集めています。\n施設・区・先生への個別のお問い合わせや、どなたかを探す投稿はご遠慮ください。窓口は保護者有志の取りまとめ役ひとつです。\n署名は名前だけで30秒です（お名前は公開されません）。\n${shareUrl}`],
-      ['締め切り前のひと押し', `${push}\nここまで署名 ${t.total}名・アンケート ${t.nq}件、本当にありがとうございます。\nご家族の方も、お一人ずつ署名できます。\n${shareUrl}`],
-      ['お礼（締め切りのあと）', `署名とアンケートへのご協力、本当にありがとうございました。\n署名 ${t.total}名、アンケート ${t.nq}件をお預かりしました。\n要望書に添えて、新宿区と運営会社へ届けます。その後の様子は、このオープンチャットでお知らせします。`]
+      ['締め切り前のひと押し', `${push}\n${thanksN}\nご家族の方も、お一人ずつ署名できます。\n${shareUrl}`],
+      [soft ? 'お礼（1回目のとりまとめのあと）' : 'お礼（締め切りのあと）', `署名とアンケートへのご協力、本当にありがとうございました。\n${show ? `署名 ${firstTotal}名${soft ? `（${dl}までの分）` : ''}、アンケート ${t.nq}件をお預かりしました。` : '皆さまの署名とアンケートを、大切にお預かりしました。'}\n要望書に添えて、新宿区と運営会社へ届けます。その後の様子は、このオープンチャットでお知らせします。${soft ? `\nまだの方の署名も、引き続き追加で受け付けています。\n${shareUrl}` : ''}`]
     ];
+    if (soft) tpl.push(['追加のお願い（1回目の提出のあと）', `1回目の要望書の提出のあとも、追加の署名とアンケートを受け付けています。\n${thanksN}\nまだの方、ご家族の方も、お一人ずつ署名できます。署名は名前だけで30秒です。\n${shareUrl}`]);
+    return tpl;
   }
   function renderFree(){
     const sv = AD.sv;
@@ -355,19 +374,26 @@
     }).join('') + others.map(([q, a]) => `<div class="ad-sec"><h3>${esc(q.no)}「その他」の中身<em>${a.length} 件</em></h3><ol class="voices">${a.map(x => `<li><div class="vr"><span>${esc(x)}</span></div></li>`).join('')}</ol></div>`).join('');
   }
   function renderAdmin(){
-    const t = totals(), dist = AD.dist;
-    $('#k-s').textContent = t.total; $('#k-s2').textContent = `ウェブ ${t.web}・紙 ${t.paper}`;
+    const t = totals(), dist = AD.dist, sp = splitOK() ? signParts(t) : null;
+    $('#k-s').textContent = t.total; $('#k-s2').textContent = `ウェブ ${t.web}・紙 ${t.paper}` + (sp ? `（ウェブのうち ${dlMD(AD.deadline)}まで ${sp.first.length}・その後の追加 ${sp.more.length}）` : '');
+    // 前の版の index.html が残っていても止まらないよう、新しい部品は「あれば」触る
+    const parts = $('#o-parts'), s0 = $('#o-sign small'), s1 = $('#o-sign1 small'), s2 = $('#o-sign2 small');
+    if (parts) parts.hidden = !sp;
+    if (s0) s0.textContent = sp ? '1回目と追加を合わせた全部（2回目の提出には「追加の分」を使う）' : '要望の文・署名の数・署名者の一覧（同じ名前は1つ）';
+    if (sp && s1) s1.textContent = `ウェブで${fmtDate(AD.deadline)}までに届いた ${sp.first.length} 名（紙の署名は入りません）`;
+    if (sp && s2) s2.textContent = `ウェブで${dlMD(AD.deadline)}より後に届いた ${sp.more.length} 名・1回目と重なりません（紙は入りません）`;
     $('#k-w').textContent = t.ward; $('#k-q').textContent = t.nq;
     const rate = dist ? pct(t.nq, dist) : 0;
     $('#k-rate').textContent = dist ? rate : '—'; $('#k-bar').style.width = Math.min(100, rate) + '%';
     $('#k-note').textContent = dist ? `${dist} 人に配って、アンケート ${t.nq} 件（${rate}%）・署名 ${t.total} 名` : '「設定」に配った人数を入れると、回答率が出ます。';
-    $('#set-dist').value = dist || ''; $('#set-paper').value = AD.paper || ''; $('#set-dead').value = AD.deadline || '';
+    $('#set-dist').value = dist || ''; $('#set-paper').value = AD.paper || ''; $('#set-dead').value = AD.deadline || ''; if ($('#set-soft')) $('#set-soft').checked = !!AD.soft;
     TPL = tplTexts(t);
-    $('#tpls').innerHTML = TPL.map(([h, x], i) => `<div class="tpl"><div class="tpl-h"><b>${esc(h)}</b><button type="button" class="btn" data-i="${i}">コピー</button></div><div class="tx">${esc(x)}</div></div>`).join('');
+    $('#tpls').innerHTML = (t.total > SHOW_MIN ? '' : `<p class="ad-note">署名が${SHOW_MIN}名を超えるまでは、文の見本に数を入れていません（公開のページにも数を出していません）。</p>`) + TPL.map(([h, x], i) => `<div class="tpl"><div class="tpl-h"><b>${esc(h)}</b><button type="button" class="btn" data-i="${i}">コピー</button></div><div class="tx">${esc(x)}</div></div>`).join('');
     const gs = groups(AD.sign);
     $('#dup-n').textContent = gs.length ? `${gs.length} 組` : '';
-    $('#c-dup').innerHTML = gs.length ? gs.map(g => { const names = [...new Set(g.map(r => r.name))].join(' ／ '), sep = g.every(r => r.sep), k = esc(g[0].key);
-      return `<div class="dup"><div><b>${esc(names)}</b><span>${g.map(r => mdhm(r.ts)).join('・')}　${g.length} 件</span></div><div class="seg" role="group" aria-label="数え方"><button type="button" data-k="${k}" data-sep="0" aria-pressed="${!sep}">同じ人・1つに数える</button><button type="button" data-k="${k}" data-sep="1" aria-pressed="${sep}">別の人・${g.length}つ数える</button></div></div>`; }).join('') : '<p class="none">いまは ありません。</p>';
+    // 「別の人」にした後に同じ名前が届いた組は、どちらも押していない形で見せる（後の1件は、決めるまで数えない）
+    $('#c-dup').innerHTML = gs.length ? gs.map(g => { const names = [...new Set(g.map(r => r.name))].join(' ／ '), allSep = g.every(r => r.sep), noneSep = g.every(r => !r.sep), k = esc(g[0].key);
+      return `<div class="dup"><div><b>${esc(names)}</b><span>${g.map(r => mdhm(r.ts)).join('・')}　${g.length} 件${allSep || noneSep ? '' : '・後から同じ名前が届きました。どちらか押してください'}</span></div><div class="seg" role="group" aria-label="数え方"><button type="button" data-k="${k}" data-sep="0" aria-pressed="${noneSep}">同じ人・1つに数える</button><button type="button" data-k="${k}" data-sep="1" aria-pressed="${allSep}">別の人・${g.length}つ数える</button></div></div>`; }).join('') : '<p class="none">いまは ありません。</p>';
     const all = [...t.u.map(r => ['s', r.ts]), ...AD.sv.map(r => ['q', r.ts])];
     const by = {}; all.forEach(([k, ts]) => { const d = dkey(ts); by[d] = by[d] || {s: 0, q: 0}; by[d][k]++; });
     const keys = Object.keys(by).sort(), days = [];
@@ -399,9 +425,9 @@
     try {
       let res;
       if (ENDPOINT) res = await post({action: 'admin', pw});
-      else res = LOCAL_DEMO ? Object.assign({ok: true, dist: num(store.get('taisou-dist'), 100), paper: num(store.get('taisou-paper'), 0), deadline: store.get('taisou-deadline') || ''}, demoData()) : {ok: false, error: 'pw'};
+      else res = LOCAL_DEMO ? Object.assign({ok: true, dist: num(store.get('taisou-dist'), 100), paper: num(store.get('taisou-paper'), 0), deadline: store.get('taisou-deadline') || '', soft: store.get('taisou-soft') === '1'}, demoData()) : {ok: false, error: 'pw'};
       if (!res || !res.ok) { const c = res && res.error; er.textContent = c === 'locked' ? '何度も違ったため、しばらく開けません。15分ほどしてから試してください。' : c === 'busy' ? '混み合っています。少し待ってから、もう一度押してください。' : '合言葉が違います。'; er.hidden = false; return; }
-      AD = {sign: normSign(res.sign || []), sv: normSv(res.sv || []), dist: Number(res.dist) || 0, paper: Number(res.paper) || 0, deadline: res.deadline || '', letter: Array.isArray(res.letter) ? res.letter : [], pw};
+      AD = {sign: normSign(res.sign || []), sv: normSv(res.sv || []), dist: Number(res.dist) || 0, paper: Number(res.paper) || 0, deadline: res.deadline || '', soft: !!res.soft, letter: Array.isArray(res.letter) ? res.letter : [], pw};
       $('#pw').value = '';
       openAdmin();
     } catch (x) { er.textContent = 'つながりませんでした。電波の良い所で、もう一度押してください。'; er.hidden = false; }
@@ -417,15 +443,32 @@
   $('#set-save').addEventListener('click', async e => {
     const b = e.currentTarget, ci = v => Math.max(0, Math.min(99999, parseInt(v, 10) || 0));
     const dist = ci($('#set-dist').value), paper = ci($('#set-paper').value), dv = $('#set-dead').value, deadline = /^\d{4}-\d{2}-\d{2}$/.test(dv) ? dv : '';
+    const box = $('#set-soft'), soft = box ? box.checked : !!AD.soft;
+    // 目安の印は、開いた時の値から変えた時だけ送る（前から開いていた画面で人数だけ直しても、印を消さない）
+    const body = {action: 'set', dist, paper, deadline};
+    if (soft !== !!AD.soft) body.soft = soft;
     b.disabled = true; b.textContent = '保存中…';
+    let msg = '保存しました';
     try {
-      await adminDo({action: 'set', dist, paper, deadline});
-      if (!ENDPOINT) { store.set('taisou-dist', dist); store.set('taisou-paper', paper); store.set('taisou-deadline', deadline); }
-      Object.assign(AD, {dist, paper, deadline}); renderAdmin();
-      applyDeadline(deadline, !!deadline && todayJST() > deadline);
-      b.textContent = '保存しました';
+      await adminDo(body);
+      if (!ENDPOINT) { store.set('taisou-dist', dist); store.set('taisou-paper', paper); store.set('taisou-deadline', deadline); store.set('taisou-soft', soft ? '1' : '0'); }
+      Object.assign(AD, {dist, paper, deadline, soft});
+      applyDeadline(deadline, !!deadline && !soft && todayJST() > deadline, soft);
+      // 受け口に本当に入ったかを読み直して確かめる（入っていなければ知らせる）
+      if (ENDPOINT) {
+        try {
+          const j = await (await fetch(ENDPOINT + '?action=count', {cache: 'no-store'})).json();
+          if (j && j.ok) {
+            applyDeadline(j.deadline || '', !!j.closed, !!j.soft);
+            if ((j.deadline || '') !== deadline || !!j.soft !== soft) msg = '保存の中身が受け口に入っていません。開き直して、もう一度保存してください';
+            else AD.soft = !!j.soft;
+          }
+        } catch (x2) {}
+      }
+      renderAdmin();
+      b.textContent = msg;
     } catch (x) { b.textContent = '保存できませんでした'; }
-    finally { b.disabled = false; setTimeout(() => b.textContent = '保存', 2000); }
+    finally { b.disabled = false; setTimeout(() => b.textContent = '保存', msg === '保存しました' ? 2000 : 8000); }
   });
 
   $('#c-dup').addEventListener('click', async e => {
@@ -448,20 +491,31 @@
   const printOK = () => { if (inLine) { $('#ad-line').hidden = false; $('#ad-line').scrollIntoView({behavior: 'smooth', block: 'center'}); return false; } return true; };
   const asksList = () => $$('#asks li span').map(s => s.textContent.trim());
 
-  // 提出用：署名簿
-  $('#o-sign').addEventListener('click', () => {
+  // 提出用：署名簿（part＝all 全部／first 目安の日までの1回目の分／more その後の追加の分）
+  function signPdf(part){
     if (!printOK()) return;
-    const t = totals(), rows = t.u, cnt = a => rows.filter(r => r.area === a).length;
+    const t = totals(), sp = part !== 'all' && splitOK() ? signParts(t) : null;
+    if (part !== 'all' && !sp) return;
+    const rows = sp ? sp[part] : t.u, web = rows.length, cnt = a => rows.filter(r => r.area === a).length;
     const st = r => r.status.map(x => x === 'その他' && r.status_other ? `その他（${r.status_other}）` : x).join('、');
+    const dl = AD.deadline ? fmtDate(AD.deadline) : '';
+    const big = part === 'all' ? `署名　${t.total} 名<span>（ウェブ ${web} 名${t.paper ? `・紙 ${t.paper} 名〔別添〕` : ''}）</span>`
+      : (part === 'first' ? `署名　${web} 名<span>（ウェブ・${dl}までにいただいた分）</span>`
+        : `追加の署名　${web} 名<span>（ウェブ・${dl}より後にいただいた分。${dl}までの分とは重なりません）</span>`)
+        + (t.paper ? '<span>このほか、紙でいただいた署名を別に添えます。</span>' : '');
+    const listH = part === 'more' ? `署名者の一覧（追加分・ウェブ ${web} 名）` : part === 'first' ? `署名者の一覧（ウェブ ${web} 名・${dl}まで）` : `署名者の一覧（ウェブ ${web} 名）`;
     let h = `<section class="pg"><p class="pr">${wareki(new Date())}</p><p>新宿区 御中<br>新宿スポーツセンター運営会社 御中</p>
       <h1>${esc(document.title)}</h1>${$$('#pet p').map(p => `<p>${esc(p.textContent)}</p>`).join('')}
       <p><b>【要望事項】</b></p><ol class="pa">${asksList().map(a => `<li>${esc(a)}</li>`).join('')}</ol>
       <p>上記の要望に賛同し、署名いたします。</p>
-      <p class="big">署名　${t.total} 名<span>（ウェブ ${t.web} 名${t.paper ? `・紙 ${t.paper} 名〔別添〕` : ''}）</span><span>ウェブの内訳：区内に住んでいる ${cnt(AREA[0])} 名・区内に通勤・通学 ${cnt(AREA[1])} 名・区外 ${cnt(AREA[2])} 名・回答なし ${t.web - cnt(AREA[0]) - cnt(AREA[1]) - cnt(AREA[2])} 名</span></p>
+      <p class="big">${big}<span>ウェブの内訳：区内に住んでいる ${cnt(AREA[0])} 名・区内に通勤・通学 ${cnt(AREA[1])} 名・区外 ${cnt(AREA[2])} 名・回答なし ${web - cnt(AREA[0]) - cnt(AREA[1]) - cnt(AREA[2])} 名</span></p>
       <p class="pr">新宿スポーツセンター体操教室 保護者有志</p></section>`;
-    h += `<section class="pg"><h2>署名者の一覧（ウェブ ${t.web} 名）</h2><table><thead><tr><th style="width:3.2em">No.</th><th style="width:11em">署名者氏名</th><th>現在・過去の受講状況（任意）</th><th style="width:9em">新宿区との関わり</th><th style="width:4em">署名日</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${esc(st(r))}</td><td>${esc(r.area)}</td><td>${md(r.ts)}</td></tr>`).join('')}</tbody></table></section>`;
+    h += `<section class="pg"><h2>${esc(listH)}</h2><table><thead><tr><th style="width:3.2em">No.</th><th style="width:11em">署名者氏名</th><th>現在・過去の受講状況（任意）</th><th style="width:9em">新宿区との関わり</th><th style="width:4em">署名日</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${esc(st(r))}</td><td>${esc(r.area)}</td><td>${md(r.ts)}</td></tr>`).join('')}</tbody></table></section>`;
     doPrint(h);
-  });
+  }
+  $('#o-sign').addEventListener('click', () => signPdf('all'));
+  $('#o-sign1')?.addEventListener('click', () => signPdf('first'));
+  $('#o-sign2')?.addEventListener('click', () => signPdf('more'));
 
   // 提出用：アンケートの集計（「載せない」は外す）
   $('#o-sum').addEventListener('click', () => {
@@ -560,12 +614,13 @@
   if (ENDPOINT) {
     fetch(ENDPOINT + '?action=count').then(r => r.json()).then(j => {
       if (!j || !j.ok) return;
-      if (typeof j.count === 'number' && j.count > 0) { $('#cnt').textContent = j.count; $('#count').hidden = false; }
-      applyDeadline(j.deadline || '', !!j.closed);
+      // 署名の数は SHOW_MIN（50名）を超えてから出す（受け口もそれまでは数を返さない。古い受け口が数を返す間の守りも兼ねる）
+      if (typeof j.count === 'number' && j.count > SHOW_MIN) { $('#cnt').textContent = j.count; $('#count').hidden = false; }
+      applyDeadline(j.deadline || '', !!j.closed, !!j.soft);
     }).catch(() => {});
   } else {
-    const d = store.get('taisou-deadline') || '';
-    applyDeadline(d, !!d && todayJST() > d);
+    const d = store.get('taisou-deadline') || '', soft = store.get('taisou-soft') === '1';
+    applyDeadline(d, !!d && !soft && todayJST() > d, soft);
     if (/[?&]demo/.test(location.search)) { $('#cnt').textContent = uniq(normSign(demoData().sign)).length + num(store.get('taisou-paper'), 0); $('#count').hidden = false; }
   }
 })();
