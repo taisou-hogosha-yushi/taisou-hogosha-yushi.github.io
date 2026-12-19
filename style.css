@@ -9,6 +9,8 @@
 html{-webkit-text-size-adjust:100%;scroll-padding-top:14px}
 body{margin:0;background:#fff;color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.85;letter-spacing:.02em;line-break:strict;overflow-wrap:anywhere}
 h1,h2,h3,legend,.cta,.btn,.choice,.rules b,.thanks h3,.dlg h3,.meta dd,figcaption{word-break:auto-phrase}
+/* 短い文は言葉の途中で切らない（長い本文の段落は右をそろえるため今のまま） */
+li,label,.rules li,.pv li,.lead,.thanks p,.dlg p,.dlg dd,.sum dd,.act small,.closed-note,.mine p,.mode,small{word-break:auto-phrase}
 a{color:inherit}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 
