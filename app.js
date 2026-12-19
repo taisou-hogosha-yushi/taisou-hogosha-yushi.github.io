@@ -37,21 +37,22 @@
   const AGES = ['1','2','3','4','5','6','7','8','9','10','11','12','13'];
   const ageLabel = v => v === '13' ? '13歳〜' : v + '歳';
   const AREA = ['区内に住んでいる', '区内に通勤・通学している', '区外'];
-  const STATUS = ['現在通っている', '以前通っていた', '卒園・卒業などを機に通わなくなった', 'パーソナルレッスンを受けたことがある', 'その他'];
+  // 12/19 発起人の直し：「卒園・卒業などを機に通わなくなった」は「以前通っていた」にまとめた（受け口は前の版の答えも読み替えて受け取る）
+  const STATUS = ['現在通っている', '以前通っていた', 'パーソナルレッスンを受けたことがある', 'その他'];
 
   const SIGN = [
-    {id: 'name', type: 'name', no: '01', label: 'お名前'},
+    {id: 'name', type: 'name', no: '01', label: 'お名前', dup: true},
     {id: 'status', type: 'many', no: '02', label: '現在・過去の受講状況', short: '受講状況', opt: true, hint: 'いくつでも選べます', choices: STATUS, other: true},
     {id: 'area', type: 'one', no: '03', label: '新宿区との関わり', short: '新宿区との関わり', opt: true, choices: AREA},
-    {id: 'agree', type: 'agree', no: '04', label: '署名の同意', text: '<b>上記の要望に賛同し、署名します。</b>入力したお名前などを、要望書に添えて教室の運営会社と新宿区（担当課）に届けることと、「署名の前に、4つのお願い」に同意します。'}
+    {id: 'agree', type: 'agree', no: '04', label: '署名の同意', text: '<b>上記の要望に賛同し、署名します。</b>お名前を、要望書に添えて教室の運営会社と新宿区（担当課）に届けることと、「署名の前に、4つのお願い」に同意します。'}
   ];
   const SV = [
     {sec: '1. お子さんの参加状況について'},
     {id: 'q1', type: 'many', no: 'Q1', label: '現在の参加状況を教えてください。', short: 'Q1 参加状況', hint: 'いくつでも選べます', choices: STATUS, other: true},
-    {id: 'q2', type: 'many', no: 'Q2', cols: 2, label: 'お子さんが参加している・参加していた教室を教えてください。', short: 'Q2 参加している・していた教室', hint: '兄弟姉妹で複数の教室に参加している場合は、あてはまる物をすべて選んでください。', other: true,
+    {id: 'q2', type: 'many', no: 'Q2', cols: 2, label: 'お子さんが参加している・参加していた教室を教えてください。', short: 'Q2 参加している・していた教室', hint: '今通っている教室に加えて、以前通っていた教室も、すべて選んでください（きょうだいの分も含めて）。', other: true,
       choices: [['月曜日 10:00〜','親子体操'],['月曜日 11:10〜','体操・知育クラス'],['火曜日 13:30〜','体操・知育クラス'],['火曜日 15:00〜','幼児体操'],['水曜日 15:00〜','体操（年中・年長）'],['木曜日 16:00〜','幼児体操'],['木曜日 17:00〜','小学生体操'],['土曜日 10:00〜','親子体操'],['土曜日 11:10〜','体操・知育クラス'],['土曜日 12:10〜','体操・知育クラス'],'パーソナルレッスン','その他']},
     {id: 'q3', type: 'one', no: 'Q3', cols: 3, label: 'お子さんは何人参加していますか？', short: 'Q3 参加しているお子さんの人数', choices: ['1人','2人','3人以上']},
-    {id: 'q4', type: 'one', no: 'Q4', cols: 2, label: '先生の教室に通っていた期間はどのくらいですか？', short: 'Q4 通っていた期間', hint: '複数のお子さんがいる場合は、最も長く通っているお子さんを目安にお答えください。', choices: ['半年未満','半年〜1年','1〜3年','3〜5年','5〜10年','10年以上']},
+    {id: 'q4', type: 'one', no: 'Q4', cols: 2, label: 'ご家庭で先生の教室に通い始めてから、どのくらいになりますか？', short: 'Q4 通っていた期間', hint: 'きょうだいで通っている場合や、教室を移った場合も、最初に通い始めた時からのおよその年数でかまいません。今は通っていない方は、通っていた間の年数でお答えください。', choices: ['半年未満','半年〜1年','1〜3年','3〜5年','5〜10年','10年以上']},
     {sec: '2. 先生の指導について'},
     {id: 'q5', type: 'one', no: 'Q5', label: 'これまで先生の指導について、どのように感じていますか？', short: 'Q5 先生の指導について', choices: ['とても満足している','おおむね満足している','良い面も改善してほしい面もある','改善してほしい点が多い','判断できない']},
     {id: 'q6', type: 'text', no: 'Q6', label: '先生の指導について、良いと感じている点や印象に残っていることがあれば教えてください。', short: 'Q6 良いと感じている点・印象に残っていること', hint: '例：子どもの性格や成長に合わせた指導、できるようになるまで根気よく教えてくれる、できたことをしっかり褒めてくれる、子どもとの関わり方など。'},
@@ -64,7 +65,10 @@
     {sec: '4. 回答する方について', note: '数を数えるためだけに使います。'},
     {id: 'q12', type: 'one', no: 'Q12', cols: 3, label: '回答する方の性別', short: 'Q12 回答する方の性別', choices: ['女性','男性','答えない']},
     {id: 'q13', type: 'many', no: 'Q13', cols: 'ages', label: 'お子さんの年齢', short: 'Q13 お子さんの年齢', hint: 'きょうだいがいれば、全員の年齢を選んでください。', choices: AGES},
-    {id: 'q14', type: 'one', no: 'Q14', label: '新宿区との関わり', short: 'Q14 新宿区との関わり', choices: AREA}
+    {id: 'q14', type: 'one', no: 'Q14', label: '新宿区との関わり', short: 'Q14 新宿区との関わり', choices: AREA},
+    // 12/19 から記名。お名前は、ご意見（自由記入）に添えて区と運営会社にも届ける（本人「むすびつけて」→「ご意見に名前」）。選ぶ問いの答えは合計だけ＝お名前以外の個人情報は出さない
+    {sec: '5. お名前', note: 'お名前は、ご意見（自由記入）に添えて、新宿区と運営会社にだけ届けます。選んでいただいた答えは、人数の合計としてだけ届けます。'},
+    {id: 'name', type: 'name', no: 'Q15', label: 'お名前', short: 'お名前'}
   ];
 
   const valOf = c => Array.isArray(c) ? c.join(' ') : c;
@@ -74,7 +78,7 @@
     if (q.sec) return `<div class="sec-h"><h3>${esc(q.sec)}</h3>${q.note ? `<p>${esc(q.note)}</p>` : ''}</div>`;
     const tag = q.type === 'text' ? '<span class="opt">書かなくても大丈夫</span>' : q.opt ? '<span class="opt">任意</span>' : '';
     const lg = `<legend><span class="no">${q.no}</span>${esc(q.label)}${tag}${q.hint ? `<span class="hint">${esc(q.hint)}</span>` : ''}</legend>`;
-    if (q.type === 'name') return `<fieldset data-q="${q.id}">${lg}<label class="field"><span>氏名</span><input type="text" name="name" autocomplete="name" maxlength="40" placeholder="例）山田 花子"></label><p class="err" id="s-dup" hidden></p></fieldset>`;
+    if (q.type === 'name') return `<fieldset data-q="${q.id}">${lg}<label class="field"><span>氏名</span><input type="text" name="name" autocomplete="name" maxlength="40" placeholder="例）山田 花子"></label>${q.dup ? '<p class="err" id="s-dup" hidden></p>' : ''}</fieldset>`;
     if (q.type === 'text') return `<fieldset data-q="${q.id}">${lg}<label class="field"><textarea name="${q.id}" maxlength="1000"></textarea><span class="len"><b data-len="${q.id}">0</b> / 1000字</span></label></fieldset>`;
     if (q.type === 'agree') return `<fieldset data-q="${q.id}">${lg}<label class="agree"><input type="checkbox" name="agree"><span>${q.text}</span></label></fieldset>`;
     const cls = q.cols === 'ages' ? 'ages' : q.cols === 2 ? 'two' : q.cols === 3 ? 'three' : '';
@@ -128,6 +132,7 @@
         Q.forEach(q => {
           if (q.type === 'one' || q.type === 'many') { picks[q.id] = [].concat(o[q.id] || []).filter(v => order(q.id).includes(v)); paint(q.id); if (q.other) el.elements[q.id + '_other'].value = o[q.id + '_other'] || ''; }
           else if (q.type === 'text') el.elements[q.id].value = o[q.id] || '';
+          else if (q.type === 'name') el.elements.name.value = o.name || '';
         });
         onChange();
       },
@@ -141,11 +146,23 @@
     const r = await fetch(ENDPOINT, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
     return r.json();
   }
+  // 混み合い（busy）と、つながらない・返事が壊れている時は、黙って3回まで送り直す（2秒・4秒・8秒＋ゆらぎ）
+  // 同じ id と合い鍵のまま送るので、先の1回が届いていても受け口では同じ行を直すだけ＝二重にならない
+  const RETRY_WAIT = [2000, 4000, 8000];
+  let sendWait = null;   // 送り直す前に呼ぶ（ボタンの字を「送り直しています…」にする）
   async function send(body){
     if (!ENDPOINT) { await new Promise(r => setTimeout(r, 600)); return {ok: true}; }
-    const j = await post(body);
-    if (!j || !j.ok) { const e = new Error((j && j.error) || 'ng'); e.code = j && j.error; throw e; }
-    return j;
+    for (let n = 0; ; n++) {
+      let j = null, lost = false;
+      try { j = await post(body); } catch (x) { lost = true; if (n >= RETRY_WAIT.length) throw x; }
+      if (!lost) {
+        if (j && j.ok) return j;
+        const code = j && j.error;
+        if (code !== 'busy' || n >= RETRY_WAIT.length) { const e = new Error(code || 'ng'); e.code = code; throw e; }
+      }
+      if (sendWait) try { sendWait(n + 1); } catch (x) {}
+      await new Promise(r => setTimeout(r, RETRY_WAIT[n] + Math.floor(Math.random() * 1000)));
+    }
   }
 
   // ── 確かめの画面（共通）
@@ -161,6 +178,7 @@
   $('#send').addEventListener('click', async () => {
     const b = $('#send'); if (b.disabled || !dlgSend) return;
     b.disabled = true; b.textContent = '送っています…';
+    sendWait = () => { b.textContent = '混み合っています。送り直しています…'; };
     try { await dlgSend(); dlg.close(); }
     catch (e) {
       const code = e && e.code;
@@ -168,7 +186,7 @@
       $('#err').hidden = false;
       if (code === 'closed') applyDeadline(DEADLINE, true);
     }
-    finally { b.disabled = false; b.textContent = b.dataset.label; }
+    finally { sendWait = null; b.disabled = false; b.textContent = b.dataset.label; }
   });
 
   // ── 署名
@@ -265,7 +283,7 @@
       return [q.no, x || '（なし）'];
     });
     openDlg({
-      title: 'この内容で送りますか', note: svMode === 'edit' ? 'お名前はいただいていません。送ると、前の回答と入れ替わります。' : 'お名前はいただいていません。', label: '送る', rows,
+      title: 'この内容で送りますか', note: 'お名前は、ご意見（自由記入）に添えて新宿区と運営会社に届けます。選んだ答えは人数の合計だけを届けます。' + (svMode === 'edit' ? '送ると、前の回答と入れ替わります。' : ''), label: '送る', rows,
       onSend: async () => {
         await send(Object.assign({action: 'survey', id: ids.id, ek: ids.ek}, v));
         mine.sv = {id: ids.id, ek: ids.ek, ts: new Date().toISOString(), ans: v}; saveMine();
@@ -287,7 +305,7 @@
   const lineApp = (path, web) => isAndroid && !inLine ? `intent://${path}#Intent;scheme=line;package=jp.naver.line.android;S.browser_fallback_url=${encodeURIComponent(web)};end` : web;
   // 配る住所は号令の文と同じ1通り（印なし＝LINE で押すと LINE の中で開く）。開く場所が分かれると「この端末から署名した」の記録も分かれるため
   const pageUrl = location.origin + location.pathname, shareUrl = pageUrl;
-  const shareText = '体操教室の継続・再開を求める署名です。署名は名前だけで30秒。声を届けたい方は、名前なしのアンケート（任意・約3分）もお願いします。\n' + shareUrl;
+  const shareText = '体操教室の継続・再開を求める署名です。署名は名前だけで30秒。声を届けたい方は、アンケート（任意・約3分）もお願いします。\n' + shareUrl;
   const shareHref = 'https://line.me/R/share?text=' + encodeURIComponent(shareText);
   // パソコンは LINE を入れていない人が多く、ウェブの LINE はログインで止まるので、「LINE で知らせる」も出さない（スマホと LINE の中だけ）
   $$('.share-line').forEach(a => { if (!isPhone && !inLine) { a.remove(); return; } a.href = lineApp('msg/text/' + encodeURIComponent(shareText), shareHref); if (a.href.startsWith('intent:')) a.removeAttribute('target'); });
@@ -372,8 +390,10 @@
   const SVT = A.Q.filter(q => q.type === 'text');
   const SGC = S.Q.filter(q => q.type === 'one' || q.type === 'many');
   const byTs = (a, b) => new Date(a.ts) - new Date(b.ts);
-  const normSign = rows => rows.map(r => ({id: String(r.id || ''), ts: r.ts, name: String(r.name || ''), key: r.key ? String(r.key) : nkey(r.name), status: list(r.status), status_other: r.status_other || '', area: r.area || '', sep: !!r.sep})).sort(byTs);
-  const normSv = rows => rows.map(r => { const o = {id: String(r.id || ''), ts: r.ts, hide: list(r.hide)}; A.Q.forEach(q => { o[q.id] = q.type === 'many' ? list(r[q.id]) : String(r[q.id] ?? ''); if (q.other) o[q.id + '_other'] = r[q.id + '_other'] || ''; }); return o; }).sort(byTs);
+  // 機械よけの見えない欄に字が入っていた送り（ブラウザの自動入力のこともあるので、捨てずに印だけ付けて呼びかけ人が判断する）
+  const CHK_TXT = '要確認（機械の送信かもしれません）';
+  const normSign = rows => rows.map(r => ({id: String(r.id || ''), ts: r.ts, name: String(r.name || ''), key: r.key ? String(r.key) : nkey(r.name), status: list(r.status), status_other: r.status_other || '', area: r.area || '', sep: !!r.sep, chk: !!r.chk})).sort(byTs);
+  const normSv = rows => rows.map(r => { const o = {id: String(r.id || ''), ts: r.ts, hide: list(r.hide), chk: !!r.chk}; A.Q.forEach(q => { o[q.id] = q.type === 'many' ? list(r[q.id]) : String(r[q.id] ?? ''); if (q.other) o[q.id + '_other'] = r[q.id + '_other'] || ''; }); return o; }).sort(byTs);
   // 同じ名前は1つに数える（「別の人」にした行は全部数える。その後に届いた印のない同じ名前は、決めるまで2件目として数えない＝受け口の signTotal_ と同じ）
   const uniq = rows => { const seen = new Set(); return rows.filter(r => { if (r.sep) { seen.add(r.key); return true; } if (seen.has(r.key)) return false; seen.add(r.key); return true; }); };
   const groups = rows => { const g = new Map(); rows.forEach(r => { if (!g.has(r.key)) g.set(r.key, []); g.get(r.key).push(r); }); return [...g.values()].filter(a => a.length > 1); };
@@ -402,7 +422,7 @@
     const sp = soft && splitOK() ? signParts(t) : null, firstTotal = sp ? sp.first.length + t.paper : t.total;
     const thanksN = show ? 'ここまで署名 ' + t.total + '名・アンケート ' + t.nq + '件、本当にありがとうございます。' : 'ここまでご協力いただいた皆さま、本当にありがとうございます。';
     const tpl = [
-      ['途中経過', `署名とアンケートへのご協力、ありがとうございます。\n${show ? `${now.getMonth() + 1}月${now.getDate()}日 ${now.getHours()}時の時点で、署名 ${t.total}名（うち新宿区にお住まいの方 ${t.ward}名）、アンケート ${t.nq}件が集まりました。` : '署名とアンケートが、少しずつ集まっています。'}\nまだの方は、お手すきの時にお願いします。署名は名前だけで30秒です。アンケートは任意で、声を届けたい方だけで大丈夫です（名前なし・約3分）。\n施設・区・先生への個別のお問い合わせは控えて、窓口は呼びかけ人にお任せください。\n${soft ? `締め切りの目安：${dl}（過ぎても、追加の署名として受け付けます）` : `締め切り：${dl}`}\n${shareUrl}`],
+      ['途中経過', `署名とアンケートへのご協力、ありがとうございます。\n${show ? `${now.getMonth() + 1}月${now.getDate()}日 ${now.getHours()}時の時点で、署名 ${t.total}名（うち新宿区にお住まいの方 ${t.ward}名）、アンケート ${t.nq}件が集まりました。` : '署名とアンケートが、少しずつ集まっています。'}\nまだの方は、お手すきの時にお願いします。署名は名前だけで30秒です。アンケートは任意で、声を届けたい方だけで大丈夫です（約3分）。\n施設・区・先生への個別のお問い合わせは控えて、窓口は呼びかけ人にお任せください。\n${soft ? `締め切りの目安：${dl}（過ぎても、追加の署名として受け付けます）` : `締め切り：${dl}`}\n${shareUrl}`],
       ['ほかのグループ・SNS に広める時', `区の施設で続いてきた、子どもの体操教室の継続・再開を願う、保護者有志の署名です。\nどなたかを責めるためではなく、子どもたちと先生が、これまでどおり教室を続けられるように集めています。\n施設・区・先生への個別のお問い合わせや、どなたかを探す投稿はご遠慮ください。窓口は保護者有志の呼びかけ人に一本化しています。\n署名は名前だけで30秒です（お名前は公開されません）。\n${shareUrl}`],
       ['締め切り前のひと押し', `${push}\n${thanksN}\nご家族の方も、お一人ずつ署名できます。\n${shareUrl}`],
       [soft ? 'お礼（1回目のとりまとめのあと）' : 'お礼（締め切りのあと）', `署名とアンケートへのご協力、本当にありがとうございました。\n${show ? `署名 ${firstTotal}名${soft ? `（${dl}までの分）` : ''}、アンケート ${t.nq}件をお預かりしました。` : '皆さまの署名とアンケートを、大切にお預かりしました。'}\n要望書に添えて、新宿区と運営会社へ届けます。その後の様子は、このオープンチャットでお知らせします。${soft ? `\nまだの方の署名も、引き続き追加で受け付けています。\n${shareUrl}` : ''}`]
@@ -431,6 +451,9 @@
     const rate = dist ? pct(t.nq, dist) : 0;
     $('#k-rate').textContent = dist ? rate : '—'; $('#k-bar').style.width = Math.min(100, rate) + '%';
     $('#k-note').textContent = dist ? `${dist} 人に配って、アンケート ${t.nq} 件（${rate}%）・署名 ${t.total} 名` : '「設定」に配った人数を入れると、回答率が出ます。';
+    // 機械よけの欄に字があった送りの数（捨てずに残してある。中身を見て判断してもらう）
+    const kc = $('#k-chk');
+    if (kc) { const ns = AD.sign.filter(r => r.chk).length, nq = AD.sv.filter(r => r.chk).length; kc.hidden = !(ns + nq); kc.textContent = `要確認の送りがあります（署名\u00A0${ns}\u00A0件・アンケート\u00A0${nq}\u00A0件）。機械よけの欄に字が入っていました。ブラウザの自動入力のこともあるので、数には入れています。表（CSV）の「確かめ」の列で中身を見てください。`; }
     $('#set-dist').value = dist || ''; $('#set-paper').value = AD.paper || ''; $('#set-dead').value = AD.deadline || ''; if ($('#set-soft')) $('#set-soft').checked = !!AD.soft;
     TPL = tplTexts(t);
     $('#tpls').innerHTML = (t.total > SHOW_MIN ? '' : `<p class="ad-note">署名が${SHOW_MIN}名を超えるまでは、文の見本に数を入れていません（公開のページにも数を出していません）。</p>`) + TPL.map(([h, x], i) => `<div class="tpl"><div class="tpl-h"><b>${esc(h)}</b><button type="button" class="btn" data-i="${i}">コピー</button></div><div class="tx">${esc(x)}</div></div>`).join('');
@@ -625,7 +648,6 @@
     const t = totals(), sp = part !== 'all' && splitOK() ? signParts(t) : null;
     if (part !== 'all' && !sp) return;
     const rows = sp ? sp[part] : t.u, web = rows.length, cnt = a => rows.filter(r => r.area === a).length;
-    const st = r => r.status.map(x => x === 'その他' && r.status_other ? `その他（${r.status_other}）` : x).join('、');
     const dl = AD.deadline ? fmtDate(AD.deadline) : '';
     const big = part === 'all' ? `署名　${t.total} 名<span>（ウェブ ${web} 名${t.paper ? `・紙 ${t.paper} 名〔別添〕` : ''}）</span>`
       : (part === 'first' ? `署名　${web} 名<span>（ウェブ・${dl}までにいただいた分）</span>`
@@ -633,12 +655,12 @@
         + (t.paper ? '<span>このほか、紙でいただいた署名を別に添えます。</span>' : '');
     const listH = part === 'more' ? `署名者の一覧（追加分・ウェブ ${web} 名）` : part === 'first' ? `署名者の一覧（ウェブ ${web} 名・${dl}まで）` : `署名者の一覧（ウェブ ${web} 名）`;
     let h = `<section class="pg"><p class="pr">${wareki(new Date())}</p><p>新宿区 御中<br>新宿スポーツセンター運営会社 御中</p>
-      <h1>${esc(document.title)}</h1>${$$('#pet p').map(p => `<p>${esc(p.textContent)}</p>`).join('')}
+      <h1>${esc(document.title)}</h1>${$$('#pet p:not(.pet-note)').map(p => `<p>${esc(p.textContent)}</p>`).join('')}
       <p><b>【要望事項】</b></p><ol class="pa">${asksList().map(a => `<li>${esc(a)}</li>`).join('')}</ol>
       <p>上記の要望に賛同し、署名いたします。</p>
       <p class="big">${big}<span>ウェブの内訳：区内に住んでいる ${cnt(AREA[0])} 名・区内に通勤・通学 ${cnt(AREA[1])} 名・区外 ${cnt(AREA[2])} 名・回答なし ${web - cnt(AREA[0]) - cnt(AREA[1]) - cnt(AREA[2])} 名</span></p>
       <p class="pr">新宿スポーツセンター体操教室 保護者有志</p></section>`;
-    h += `<section class="pg"><h2>${esc(listH)}</h2><table><thead><tr><th style="width:3.2em">No.</th><th style="width:11em">署名者氏名</th><th>現在・過去の受講状況（任意）</th><th style="width:9em">新宿区との関わり</th><th style="width:4em">署名日</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${esc(st(r))}</td><td>${esc(r.area)}</td><td>${md(r.ts)}</td></tr>`).join('')}</tbody></table></section>`;
+    h += `<section class="pg"><h2>${esc(listH)}</h2><table><thead><tr><th style="width:4em">No.</th><th>署名者氏名</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td></tr>`).join('')}</tbody></table></section>`;
     doPrint(h);
   }
   $('#o-sign').addEventListener('click', () => signPdf('all'));
@@ -650,10 +672,15 @@
     if (!printOK()) return;
     const rows = AD.sv, n = rows.length, span = n ? `${md(rows[0].ts)}〜${md(rows[n - 1].ts)}` : '';
     let h = `<section class="pg"><p class="pr">${wareki(new Date())}</p><h1>新宿スポーツセンター 体操教室についての保護者アンケート<br>集計結果</h1>
-      <p>回答 ${n} 件（${span}）。お名前はいただいていない、無記名のアンケートです。</p>
+      <p>回答 ${n} 件（${span}）。選んでいただいた答えは人数の合計です。ご意見には、書いた方のお名前を添えています。最後に、答えた方のお名前の一覧を載せています。</p>
       ${SVC.map(q => { let note = ''; if (q.id === 'q13') { const s = ageStat(rows); note = s.n ? `（平均 ${s.avg.toFixed(1)} 歳・${s.n} 人分）` : ''; }
         return `<h3>${esc(q.no)}　${esc(q.label)}${note}</h3><table class="st"><thead><tr><th>答え</th><th>件数</th><th>割合</th></tr></thead><tbody>${tally(rows, q).map(([l, c]) => `<tr><td>${esc(l)}</td><td>${c}</td><td>${pct(c, n)}%</td></tr>`).join('')}</tbody></table>`; }).join('')}</section>`;
-    SVT.forEach(q => { const a = rows.filter(r => r[q.id] && !r.hide.includes(q.id)).map(r => r[q.id]); if (a.length) h += `<section class="pg"><h2>${esc(q.no)}　${esc(q.label)}<small>${a.length} 件・個人が特定されないよう配慮しています。</small></h2><ol class="pv">${a.map(x => `<li>${esc(x)}</li>`).join('')}</ol></section>`; });
+    // 自由記入は問いごとに決まった混ぜ方で載せる（何回刷っても同じ並び）。ご意見には書いた方のお名前を添える（12/19 本人「ご意見に名前」）
+    const mix = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); } return x >>> 0; };
+    SVT.forEach(q => { const a = rows.filter(r => r[q.id] && !r.hide.includes(q.id)).sort((x, y) => mix(q.id + ':' + x.id) - mix(q.id + ':' + y.id)).map(r => ({t: r[q.id], n: String(r.name || '').trim()})); if (a.length) h += `<section class="pg"><h2>${esc(q.no)}　${esc(q.label)}<small>${a.length} 件</small></h2><ol class="pv">${a.map(x => `<li>${esc(x.t)}${x.n ? `<span class="who">— ${esc(x.n)}</span>` : ''}</li>`).join('')}</ol></section>`; });
+    // 答えた方のお名前の一覧（12/19 本人：区と運営にも届ける）。名前の順・同じお名前は1つ
+    const seen = new Set(), names = rows.map(r => String(r.name || '').trim()).filter(s => s && !seen.has(nkey(s)) && seen.add(nkey(s))).sort((x, y) => x.localeCompare(y, 'ja')), noName = rows.filter(r => !String(r.name || '').trim()).length;
+    if (names.length) h += `<section class="pg"><h2>ご回答いただいた方<small>${names.length} 名</small></h2>${noName ? `<p class="small">このほか、お名前のない回答が ${noName} 件あります。</p>` : ''}<table><thead><tr><th style="width:4em">No.</th><th>お名前</th></tr></thead><tbody>${names.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s)}</td></tr>`).join('')}</tbody></table></section>`;
     doPrint(h);
   });
 
@@ -691,13 +718,13 @@
   $('#o-csv-s').addEventListener('click', () => {
     if (!printOK()) return;
     const counted = new Set(totals().u);
-    csv(['No.', '署名日時', '署名者氏名', '受講状況', '受講状況（その他）', '新宿区との関わり', '数え方'],
-      AD.sign.map((r, i) => [i + 1, mdhm(r.ts), r.name, r.status.join('、'), r.status_other, r.area, counted.has(r) ? '数える' : '数えない（同じ名前の2件目以降）']), '署名');
+    csv(['No.', '署名日時', '署名者氏名', '受講状況', '受講状況（その他）', '新宿区との関わり', '数え方', '確かめ'],
+      AD.sign.map((r, i) => [i + 1, mdhm(r.ts), r.name, r.status.join('、'), r.status_other, r.area, counted.has(r) ? '数える' : '数えない（同じ名前の2件目以降）', r.chk ? CHK_TXT : '']), '署名');
   });
   $('#o-csv-q').addEventListener('click', () => {
     if (!printOK()) return;
-    const head = ['No.', '回答日時']; A.Q.forEach(q => { head.push(q.short); if (q.other) head.push(q.no + ' その他の中身'); }); head.push('提出に載せない');
-    csv(head, AD.sv.map((r, i) => { const a = [i + 1, mdhm(r.ts)]; A.Q.forEach(q => { const x = r[q.id]; a.push(Array.isArray(x) ? x.map(s => q.cols === 'ages' ? ageLabel(s) : s).join('、') : x); if (q.other) a.push(r[q.id + '_other']); }); a.push(r.hide.map(f => A.byId[f] ? A.byId[f].no : f).join('、')); return a; }), 'アンケート');
+    const head = ['No.', '回答日時']; A.Q.forEach(q => { head.push(q.short); if (q.other) head.push(q.no + ' その他の中身'); }); head.push('提出に載せない'); head.push('確かめ');
+    csv(head, AD.sv.map((r, i) => { const a = [i + 1, mdhm(r.ts)]; A.Q.forEach(q => { const x = r[q.id]; a.push(Array.isArray(x) ? x.map(s => q.cols === 'ages' ? ageLabel(s) : s).join('、') : x); if (q.other) a.push(r[q.id + '_other']); }); a.push(r.hide.map(f => A.byId[f] ? A.byId[f].no : f).join('、')); a.push(r.chk ? CHK_TXT : ''); return a; }), 'アンケート');
   });
 
   // ── 試しの見本の数字（ENDPOINT が空の時だけ）
@@ -712,7 +739,7 @@
     const MEI = ['陽子','恵','美穂','直子','由美','香織','彩','麻衣','智子','真理','健太','大輔','翔','拓也','亮'];
     const used = new Set(); const uname = () => { let n; do { n = `${pick(SEI)} ${pick(MEI)}`; } while (used.has(n)); used.add(n); return n; };
     const sign = [];
-    for (let i = 0; i < 86; i++) sign.push({id: 's' + i, ts: when(), name: uname(), status: rnd() < .8 ? some([['現在通っている', .7], ['以前通っていた', .25], ['卒園・卒業などを機に通わなくなった', .12], ['パーソナルレッスンを受けたことがある', .06]]) : [], status_other: '', area: w([[AREA[0], .72], [AREA[1], .1], [AREA[2], .12], ['', .06]])});
+    for (let i = 0; i < 86; i++) sign.push({id: 's' + i, ts: when(), name: uname(), status: rnd() < .8 ? some([['現在通っている', .7], ['以前通っていた', .33], ['パーソナルレッスンを受けたことがある', .06]]) : [], status_other: '', area: w([[AREA[0], .72], [AREA[1], .1], [AREA[2], .12], ['', .06]]), chk: i === 7});
     // 二重の見本：同じ方が2回（空白の有り無し・全角の空白も同じと見る）
     [[4, x => x], [17, x => x.replace(' ', '')], [33, x => x.replace(' ', '　')]].forEach(([i, f], k) => { const o = sign[i]; sign.push(Object.assign({}, o, {id: 'sd' + k, ts: new Date(Date.parse(o.ts) + 3600e3 * (2 + k * 3)).toISOString(), name: f(o.name)})); });
     const CL = SV.find(q => q.id === 'q2').choices.map(valOf);
@@ -724,7 +751,7 @@
       const k = w([['1人', .6], ['2人', .32], ['3人以上', .08]]), kn = k === '1人' ? 1 : k === '2人' ? 2 : 3;
       const ages = []; while (ages.length < kn) { const a = String(2 + Math.floor(rnd() * 9)); if (!ages.includes(a)) ages.push(a); } ages.sort((a, b) => a - b);
       const cls = []; while (cls.length < Math.min(kn, 2)) { const c = pick(CL.slice(0, 10)); if (!cls.includes(c)) cls.push(c); }
-      sv.push({id: 'v' + i, ts: when(), hide: [], q1: some([['現在通っている', .82], ['以前通っていた', .18], ['卒園・卒業などを機に通わなくなった', .1], ['パーソナルレッスンを受けたことがある', .07]]), q1_other: '', q2: cls, q2_other: '', q3: k,
+      sv.push({id: 'v' + i, ts: when(), hide: [], name: uname(), q1: some([['現在通っている', .82], ['以前通っていた', .26], ['パーソナルレッスンを受けたことがある', .07]]), q1_other: '', q2: cls, q2_other: '', q3: k,
         q4: w([['半年未満', .08], ['半年〜1年', .14], ['1〜3年', .38], ['3〜5年', .22], ['5〜10年', .13], ['10年以上', .05]]),
         q5: w([['とても満足している', .62], ['おおむね満足している', .24], ['良い面も改善してほしい面もある', .1], ['改善してほしい点が多い', .02], ['判断できない', .02]]),
         q6: rnd() < .55 ? pick(V6) : '', q7: w([['昔から一貫して変わらないと感じる', .3], ['基本的な指導方針は変わらないと感じる', .3], ['時代や子どもたちに合わせて変化していると感じる', .2], ['以前と比べて変わったと感じる', .04], ['判断できない', .16]]),
