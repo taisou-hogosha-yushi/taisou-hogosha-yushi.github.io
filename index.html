@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Shippori+Mincho+B1:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261219h">
+<link rel="stylesheet" href="style.css?v=20261219i">
 <style id="pgsize">@page{size:A4 portrait;margin:14mm 12mm}</style>
 </head>
 <body>
@@ -71,9 +71,9 @@
       <h2 id="rules-h"><span class="kn">二</span>署名の前に、4つのお願い</h2>
       <ol class="rules">
         <li><b>署名はお一人さま1回までです。</b>ご家族は、お一人ずつご署名ください。</li>
-        <li><b>施設・新宿区・先生へ、個別のお問い合わせやご訪問はご遠慮ください。</b>窓口は取りまとめ役ひとつにしています。先生のお立場を守るためです。</li>
+        <li><b>施設・新宿区・先生へ、個別のお問い合わせやご訪問はご遠慮ください。</b>窓口は呼びかけ人に一本化しています。先生のお立場を守るためです。</li>
         <li><b>SNS などで、どなたかを探したり責めたりする投稿や、確かでない話の投稿はしないでください。</b>私たちの願いは、子どもたちと先生が、これまでどおり教室を続けられることだけです。</li>
-        <li><b>自由記入に、どなたかのお名前や、特定につながること・責める言葉は書かないでください。</b>届ける前に取りまとめ役が読み、そうした言葉は取り除きます。</li>
+        <li><b>自由記入に、どなたかのお名前や、特定につながること・責める言葉は書かないでください。</b>届ける前に呼びかけ人が読み、そうした言葉は取り除きます。</li>
       </ol>
     </section>
 
@@ -138,17 +138,17 @@
       <h2 id="pv-h"><span class="kn">五</span>いただいた情報の扱い</h2>
       <ul class="pv">
         <li>署名：お名前・受講状況・新宿区との関わりを、要望書に添えて、運営会社と新宿区（担当課）にだけ届けます。</li>
-        <li>お名前は公開しません。このページに出すのは、署名した人数だけです。入力した内容を見られるのは、取りまとめ役だけです。</li>
+        <li>お名前は公開しません。このページに出すのは、署名した人数だけです。入力した内容を見られるのは、呼びかけ人だけです。</li>
         <li>アンケート：お名前はいただきません。集計した結果と、個人が特定されないよう整えたご意見を届けます。どなたかを責める文は載せません。</li>
         <li>この件のためだけに使い、ほかの目的には使いません。届け終わったら、3か月以内に消します。</li>
-        <li>署名の取り消しは、署名した端末のこのページからできます。ほかの端末からの時は、LINE オープンチャットで取りまとめ役へお伝えください。</li>
+        <li>署名の取り消しは、署名した端末のこのページからできます。ほかの端末からの時は、LINE オープンチャットで呼びかけ人へお伝えください。</li>
       </ul>
     </section>
 
     <footer class="foot">
       <p class="from">新宿スポーツセンター体操教室<br>保護者有志</p>
-      <details class="gate">
-        <summary>取りまとめ役の方へ</summary>
+      <details class="gate" id="gate">
+        <summary>呼びかけ人の方へ</summary>
         <p>合言葉を入れると、集計と PDF の画面が開きます。</p>
         <form id="gate-f" autocomplete="off">
           <input type="password" id="pw" inputmode="numeric" autocomplete="off" aria-label="合言葉" maxlength="40">
@@ -163,10 +163,14 @@
 <section id="admin" aria-labelledby="ad-h">
   <div class="wrap">
     <div class="ad-head">
-      <div><h2 id="ad-h">集計</h2><p>取りまとめ役だけが見られる画面です。閉じると消えます。</p></div>
+      <div><h2 id="ad-h">集計</h2><p>呼びかけ人だけが見られる画面です。閉じると消えます。</p></div>
       <button type="button" class="btn" id="ad-close">閉じる</button>
     </div>
-    <p class="ad-line" id="ad-line" hidden>LINE の中では PDF を作れません。右上のメニューから「ブラウザで開く」を選んで、開き直してください。</p>
+    <div class="ad-line" id="ad-line" hidden>
+      <p>LINE の中では PDF と表（CSV）を作れません。画面の右上か右下にある点3つのボタン（…）を押して、いつも使うブラウザ（Chrome や <span class="nobr">Safari など）</span>で開き直してください。</p>
+      <a class="btn solid ext-open" href="./?openExternalBrowser=1#gate">いつものブラウザで開き直す</a>
+      <small>開き直した先で、もう一度合言葉を入れてください。</small>
+    </div>
 
     <div class="kpi">
       <div><span>署名</span><b id="k-s">0</b><small>名</small><em id="k-s2"></em></div>
@@ -245,11 +249,20 @@
         <button type="button" class="btn" id="l-copy">文をコピー</button>
         <button type="button" class="btn solid" id="l-pdf">PDF で保存・印刷</button>
       </div>
-      <p class="ad-line" id="l-note" hidden>LINE の中では保存できません。右上のメニューから「ブラウザで開く」を選んで、もう一度押してください。</p>
+      <div class="ad-line" id="l-note" hidden>
+        <p>LINE の中では保存できません。画面の右上か右下にある点3つのボタン（…）を押して、いつも使うブラウザ（Chrome や <span class="nobr">Safari など）</span>で開き直してから、もう一度押してください。</p>
+        <a class="btn solid ext-open" href="./?openExternalBrowser=1#gate">いつものブラウザで開き直す</a>
+        <small>開き直した先で、もう一度合言葉を入れてください。</small>
+      </div>
     </div>
 
     <div class="ad-sec">
       <h3>PDF・データ</h3>
+      <div class="ad-line" id="o-note" hidden>
+        <p>LINE の中では PDF と表（CSV）を作れません。画面の右上か右下にある点3つのボタン（…）を押して、いつも使うブラウザ（Chrome や <span class="nobr">Safari など）</span>で開き直してから、もう一度押してください。</p>
+        <a class="btn solid ext-open" href="./?openExternalBrowser=1#gate">いつものブラウザで開き直す</a>
+        <small>開き直した先で、もう一度合言葉を入れてください。</small>
+      </div>
       <div class="outs">
         <button type="button" class="btn solid" id="o-sign">提出用：署名簿の PDF<small>要望の文・署名の数・署名者の一覧（同じ名前は1つ）</small></button>
         <div class="outs-parts" id="o-parts" hidden>
@@ -259,7 +272,7 @@
         <button type="button" class="btn solid" id="o-sum">提出用：アンケート集計の PDF<small>問いごとの数と割合・自由記入（「載せない」は外す）</small></button>
         <button type="button" class="btn" id="o-paper">紙の署名用紙（白紙）<small>自筆・住所の欄つき。区議会への請願にも使える形</small></button>
         <button type="button" class="btn" id="o-letter">要望書の PDF<small>上の発起人の文</small></button>
-        <button type="button" class="btn" id="o-svall">アンケート全回答の PDF<small>1件ずつ全部・取りまとめ役の控え</small></button>
+        <button type="button" class="btn" id="o-svall">アンケート全回答の PDF<small>1件ずつ全部・呼びかけ人の控え</small></button>
         <button type="button" class="btn" id="o-csv-s">署名の表（CSV）<small>Excel・Google スプレッドシートで開ける</small></button>
         <button type="button" class="btn" id="o-csv-q">アンケートの表（CSV）<small>Excel・Google スプレッドシートで開ける</small></button>
       </div>
@@ -292,6 +305,6 @@
 </dialog>
 
 <div id="print"></div>
-<script src="app.js?v=20261219h"></script>
+<script src="app.js?v=20261219i"></script>
 </body>
 </html>
