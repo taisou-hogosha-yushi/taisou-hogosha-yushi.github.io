@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Shippori+Mincho+B1:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261219b">
+<link rel="stylesheet" href="style.css?v=20261219d">
 <style id="pgsize">@page{size:A4 portrait;margin:14mm 12mm}</style>
 </head>
 <body>
@@ -214,6 +214,30 @@
     <div class="ad-sec">
       <h3>添えて届ける要望書<em>表の「要望書」のシートで直せます</em></h3>
       <p class="ad-note">要望書の文は、公開のページには載せていません。合言葉で開いた時だけ、表から読み込みます。</p>
+      <div class="lt">
+        <div class="lt-bar">
+          <label class="lt-sel"><span>宛名などのテンプレ（10個まで）</span><select id="lt-sel"></select></label>
+          <div class="lt-btns">
+            <button type="button" class="vt" id="lt-new">新しく作る</button>
+            <button type="button" class="vt" id="lt-dup">複製して作る</button>
+            <button type="button" class="vt" id="lt-del">このテンプレを消す</button>
+          </div>
+        </div>
+        <div class="set lt-f" id="lt-f">
+          <label><span>テンプレの名前（自分用）</span><input data-k="nm" maxlength="30" placeholder="例：運営会社あて" autocomplete="off"></label>
+          <label><span>提出する日（空なら印刷した日）</span><input type="date" data-k="d"></label>
+          <label class="w"><span>表題</span><input data-k="ttl" maxlength="80" autocomplete="off"></label>
+          <label><span>宛先：運営会社の名前</span><input data-k="co" maxlength="60" autocomplete="off"></label>
+          <label><span>宛先：代表の役職</span><input data-k="cot" maxlength="30" autocomplete="off"></label>
+          <label><span>宛先：代表のお名前</span><input data-k="con" maxlength="40" autocomplete="off"></label>
+          <label><span>宛先：新宿区の担当課</span><input data-k="ku" maxlength="40" autocomplete="off"></label>
+          <label class="w"><span>差出人（空白の所で改行）</span><input data-k="grp" maxlength="60" autocomplete="off"></label>
+          <label><span>差出人：代表のお名前</span><input data-k="rep" maxlength="40" autocomplete="off"></label>
+          <label><span>差出人：連絡先（メールなど）</span><input data-k="ct" maxlength="100" autocomplete="off"></label>
+        </div>
+        <p class="lt-st" id="lt-st" aria-live="polite"></p>
+        <p class="ad-note">直すと下の要望書にすぐ映り、欄を離れた時に保存します（ほかの端末で開いても同じ中身）。空の欄は<span class="ph">赤</span>で出ます。「記」の人数と件数は、いまの全部の数です（紙の数を直すとすぐ映ります・署名簿の PDF の「全部」と同じ数え方）。</p>
+      </div>
       <div class="ltext" id="ltext"></div>
       <div class="letter-btns">
         <button type="button" class="btn" id="l-copy">文をコピー</button>
@@ -266,6 +290,6 @@
 </dialog>
 
 <div id="print"></div>
-<script src="app.js?v=20261219b"></script>
+<script src="app.js?v=20261219d"></script>
 </body>
 </html>
