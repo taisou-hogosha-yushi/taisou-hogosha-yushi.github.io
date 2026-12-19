@@ -288,7 +288,7 @@
   const shareHref = 'https://line.me/R/share?text=' + encodeURIComponent(shareText);
   $$('.share-line').forEach(a => { a.href = lineApp('msg/text/' + encodeURIComponent(shareText), shareHref); if (a.href.startsWith('intent:')) a.removeAttribute('target'); });
   // パソコンには戻る先の LINE が無いので、「LINE に戻る」は出さない
-  $$('.back-line').forEach(a => { if (!isPhone && !inLine) { a.remove(); return; } a.href = lineApp('nv/chat', 'https://line.me/R/nv/chat'); });
+  $$('.back-line').forEach(a => { if (!isPhone && !inLine) { const n = a.nextElementSibling; if (n && n.classList.contains('back-note')) n.remove(); a.remove(); return; } a.href = lineApp('nv/chat', 'https://line.me/R/nv/chat'); });
 
   // ── 要望書：コピー・PDF
   async function copyText(t){
