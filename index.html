@@ -15,8 +15,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Shippori+Mincho+B1:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261220z">
+<link rel="stylesheet" href="style.css?v=20261221a">
 <style id="pgsize">@page{size:A4 portrait;margin:14mm 12mm}</style>
+<script>/* 取りまとめ役が隠した欄：前に見た印があれば先に付け、無ければ受け口の返事（4秒まで）を待つ間だけ上のボタンを伏せる（一瞬だけ出て消えるのを防ぐ） */try{var v=JSON.parse(localStorage.getItem('taisou-vis')||'null'),h=document.documentElement;if(v){if(v.s)h.classList.add('no-sign');if(v.v)h.classList.add('no-sv')}else{h.classList.add('vis-wait');setTimeout(function(){h.classList.remove('vis-wait')},4000)}}catch(e){}</script>
 <script>/* 管理画面を再読み込みした時、開き直すまで表の頁を見せない（25秒たつ・台本が止まった時は外す） */try{if(sessionStorage.getItem('taisou-ad')){var d=document.documentElement;d.classList.add('admin-wait');setTimeout(function(){d.classList.remove('admin-wait')},25000);addEventListener('error',function(){d.classList.remove('admin-wait')})}}catch(e){}</script>
 </head>
 <body>
@@ -44,8 +45,8 @@
     <ol>
       <li><a href="#req"><span class="kn">一</span>要望の内容</a></li>
       <li><a href="#rules"><span class="kn">二</span>署名の前に</a></li>
-      <li><a href="#sign-sec"><span class="kn">三</span>署名する</a></li>
-      <li><a href="#survey-sec"><span class="kn">四</span>アンケート</a></li>
+      <li class="p-sign"><a href="#sign-sec"><span class="kn">三</span>署名する</a></li>
+      <li class="p-sv"><a href="#survey-sec"><span class="kn">四</span>アンケート</a></li>
       <li><a href="#pv"><span class="kn">五</span>情報の扱い</a></li>
     </ol>
   </aside>
@@ -66,7 +67,7 @@
         <li><em>2</em><span>指導上の改善が必要な場合は、改善の機会や具体的な対応を検討していただくこと。</span></li>
         <li><em>3</em><span>2027年4月以降も、現在の先生による体操教室の継続・再開を検討していただくこと。</span></li>
       </ol>
-      <p class="sig-line">上記の要望に賛同し、署名いたします。</p>
+      <p class="sig-line to-sign">上記の要望に賛同し、署名いたします。</p>
     </section>
 
     <section class="part" id="rules" aria-labelledby="rules-h">
@@ -92,9 +93,9 @@
         <span class="stamp" aria-hidden="true">受付</span>
         <h3>署名を受け取りました。</h3>
         <p class="thx-msg">署名ありがとうございました！しっかり皆様のお声が届くよう、<span class="nobr">大事なお声として</span>丁重にお預かりいたします。</p>
-        <p>署名はこれで完了です。声を届けたい方は、アンケート（任意・約3分）にもご協力いただけるとうれしいです。</p>
+        <p>署名はこれで完了です。<span class="to-sv">声を届けたい方は、アンケート（任意・約3分）にもご協力いただけるとうれしいです。</span></p>
         <div class="thanks-btns">
-          <a class="btn solid two" href="#survey-sec">アンケートに答える<small>任意・約3分</small></a>
+          <a class="btn solid two to-sv" href="#survey-sec">アンケートに答える<small>任意・約3分</small></a>
           <a class="btn two back-line" href="https://line.me/R/nv/chat">LINE に戻る<small>トークの一覧が開きます</small></a>
           <p class="back-note">LINE に戻れない時は、このブラウザを閉じてください。</p>
           <p class="thanks-sub"><button type="button" class="lnk" id="s-more">続けて家族が署名する</button><a class="lnk share-line" href="#" target="_blank" rel="noopener">LINE で知らせる</a></p>
@@ -106,7 +107,7 @@
     <section class="part block" id="survey-sec" aria-labelledby="sv-h">
       <h2 id="sv-h"><span class="kn">四</span>保護者アンケート<small>任意・約3分</small></h2>
       <div class="sv-intro">
-        <p>このアンケートは任意です。署名だけでも要望の力になります。教室への思いや、届けたい声がある方は、ぜひお聞かせください。</p>
+        <p>このアンケートは任意です。<span class="to-sign">署名だけでも要望の力になります。</span>教室への思いや、届けたい声がある方は、ぜひお聞かせください。</p>
         <p>今後の教室の継続・再開について、保護者としての意見や、これまで教室に通って感じてきたことを集め、新宿区および運営会社へ届けたいと考えています。</p>
         <p>現在通っているお子さんだけでなく、以前通っていたお子さんや、卒園・卒業などで教室を離れたお子さんについても、ぜひご回答ください。</p>
         <p>今回のアンケートは、特定の方や出来事を批判したり、苦情の内容を否定したりすることを目的としたものではありません。これまでの先生の指導や子どもたちの成長、教室への思い、今後に向けたご意見など、率直な声をお聞かせください。</p>
@@ -128,7 +129,7 @@
         <p class="thx-msg">ご回答ありがとうございました！しっかり皆様のお声が届くよう、<span class="nobr">大事なお声として</span>丁重にお預かりいたします。</p>
         <p>いただいたご意見は、集計・整理したうえで、新宿区および運営会社への要望として届けます。</p>
         <div class="thanks-btns">
-          <a class="btn solid two" id="q-sign" href="#sign-sec">署名もする<small>名前だけ・約30秒</small></a>
+          <a class="btn solid two to-sign" id="q-sign" href="#sign-sec">署名もする<small>名前だけ・約30秒</small></a>
           <a class="btn two back-line" href="https://line.me/R/nv/chat">LINE に戻る<small>トークの一覧が開きます</small></a>
           <p class="back-note">LINE に戻れない時は、このブラウザを閉じてください。</p>
           <p class="thanks-sub"><button type="button" class="lnk" id="q-fix">答えを直す</button><a class="lnk share-line" href="#" target="_blank" rel="noopener">LINE で知らせる</a></p>
@@ -201,6 +202,16 @@
       <label class="set-chk"><input type="checkbox" id="set-soft"><span>締め切りは目安にする（過ぎても閉じず、追加の署名・アンケートとして受け付け続ける）</span></label>
       <p class="ad-note">締め切りの日を空にして保存すると、締め切りなしで受け付け続けます。「目安にする」に印を付けると、ページには「締め切り（目安）」と出て、日が過ぎると「追加で受付中」に変わります。</p>
       <button type="button" class="btn solid" id="set-save">保存</button>
+    </div>
+
+    <div class="ad-sec" id="vis-sec">
+      <h3>公開のページに出す欄<em>押すとすぐ変わります</em></h3>
+      <div class="vis">
+        <div class="vis-row" data-part="sign"><div class="vis-tx"><b>署名の欄</b><span class="vis-st"></span></div><button type="button" class="btn vis-go" data-part="sign"></button></div>
+        <div class="vis-row" data-part="sv"><div class="vis-tx"><b>アンケートの欄</b><span class="vis-st"></span></div><button type="button" class="btn vis-go" data-part="sv"></button></div>
+      </div>
+      <p class="vis-msg" id="vis-msg" aria-live="polite" hidden></p>
+      <p class="ad-note">隠すと、公開のページからその欄と、そこへ進むボタン・目次が消え、新しい受付も止まります。今まで届いた署名・アンケートは消えず、この画面の数や PDF にもそのまま出ます。押し直せば、また出せます。</p>
     </div>
 
     <div class="ad-sec">
@@ -346,6 +357,6 @@
   <iframe id="guide-f" title="使い方の手引き" hidden></iframe>
 </div>
 <div id="print"></div>
-<script src="app.js?v=20261220z"></script>
+<script src="app.js?v=20261221a"></script>
 </body>
 </html>
