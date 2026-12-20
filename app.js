@@ -653,8 +653,78 @@
     if (top > 0) { window.scrollTo(0, top); requestAnimationFrame(() => { if (AD) window.scrollTo(0, top); }); } else window.scrollTo(0, 0);
   }
   // 閉じたら、名前やメールが入る所（印刷用の中身も）を全部空にする
-  function closeAdmin(){ keepDel(); try { history.scrollRestoration = 'auto'; } catch(e) {} document.body.classList.remove('admin-on'); AD = null; VOPEN.clear(); VSTATE.clear(); TPL = []; LT = []; LTI = 0; ltBusy = false; ltLock(false); ['#c-sv', '#c-free', '#c-sign', '#c-days', '#c-dup', '#tpls', '#ltext', '#lt-sel', '#o-who', '#print'].forEach(s => { const el = $(s); if (el) el.innerHTML = ''; }); $$('#lt-f [data-k]').forEach(el => { el.value = ''; }); ltSt(''); updBar(); dispatchEvent(new Event('scroll')); }
+  function closeAdmin(){ guideShut(true); keepDel(); try { history.scrollRestoration = 'auto'; } catch(e) {} document.body.classList.remove('admin-on'); AD = null; VOPEN.clear(); VSTATE.clear(); TPL = []; LT = []; LTI = 0; ltBusy = false; ltLock(false); ['#c-sv', '#c-free', '#c-sign', '#c-days', '#c-dup', '#tpls', '#ltext', '#lt-sel', '#o-who', '#print'].forEach(s => { const el = $(s); if (el) el.innerHTML = ''; }); $$('#lt-f [data-k]').forEach(el => { el.value = ''; }); ltSt(''); updBar(); dispatchEvent(new Event('scroll')); }
   $('#ad-close').addEventListener('click', closeAdmin);
+
+  // 使い方の手引き（12/20 本人「管理画面への暗証番号入力後の画面なら、管理人しかみれないやろ」）
+  //   手引きは鍵をかけた形（tebiki.bin）で置き、合言葉が通った時だけ受け口が返す「手引きの鍵」（AD.gk）でここで開ける＝リンクだけでは読めない
+  //   手引きの鍵は合言葉とは別の長い乱数（受け口のスクリプト プロパティ GUIDE_KEY）＝束から合言葉を探れない・合言葉を変えても作り直しは要らない
+  //   形：'TBK2'（4字）＋IV12＋中身（AES-GCM 256・鍵＝手引きの鍵の SHA-256）＝道具 tebiki_lock.py と同じ
+  //   ★GUIDE_KEY を消した・変えた時は、tebiki_lock.py で作り直して上げ直す（それまでは「作り直しが要ります」と出る）
+  const GUIDE = 'tebiki.bin?v=20261220y';
+  let guideRun = 0;
+  // 手引きを出している間は、後ろの画面にキーや指が届かないようにする（Tab で後ろへ抜けない）
+  const guideInert = v => { [...document.body.children].forEach(el => { if (el.id !== 'guide') { if (v) el.setAttribute('inert', ''); else el.removeAttribute('inert'); } }); };
+  // clear＝中身も捨てる（管理画面を閉じた時）＝枠ごと新しくする（戻るの履歴を増やさない）
+  function guideShut(clear){
+    const box = $('#guide'), f = $('#guide-f'); if (!box || !f) return;
+    box.hidden = true; document.documentElement.classList.remove('guide-on'); guideInert(false);
+    if (clear) { guideRun++; const n = f.cloneNode(false); n.removeAttribute('srcdoc'); n.removeAttribute('src'); n.dataset.ok = ''; n.hidden = true; f.replaceWith(n); }
+  }
+  async function guideOpen(){
+    const box = $('#guide'), f = $('#guide-f'), st = $('#guide-st'), x = $('#guide-x');
+    if (!AD || !box || !f || !st) return;
+    box.hidden = false; document.documentElement.classList.add('guide-on'); guideInert(true); if (x) x.focus();
+    if (f.dataset.ok === '1') return;   // 一度開いたら、そのまま見せる
+    const run = ++guideRun, gk = AD.gk || '';
+    st.textContent = '手引きを開いています…'; st.hidden = false; f.hidden = true;
+    let msg = '';
+    try {
+      if (!(window.crypto && crypto.subtle && window.TextEncoder && window.TextDecoder && window.fetch)) throw new Error('old');
+      if (!gk) throw new Error('key');   // 受け口が鍵を返さない（受け口が前の版のまま等）
+      let b;
+      try {
+        const r = await fetch(GUIDE, {cache: 'no-cache'});
+        if (!r.ok) throw new Error('net');
+        b = new Uint8Array(await r.arrayBuffer());
+      } catch (e) { throw new Error('net'); }
+      if (b.length < 17 || String.fromCharCode(b[0], b[1], b[2], b[3]) !== 'TBK2') throw new Error('key');
+      const key = await crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', new TextEncoder().encode(gk)), 'AES-GCM', false, ['decrypt']);
+      let pt;
+      try { pt = await crypto.subtle.decrypt({name: 'AES-GCM', iv: b.slice(4, 16)}, key, b.slice(16)); } catch (e) { throw new Error('key'); }
+      const html = new TextDecoder().decode(pt);
+      if (run !== guideRun || !AD) return;   // 開いている間に閉じた
+      const g = $('#guide-f'); g.dataset.ok = '1'; g.srcdoc = html; g.hidden = false; st.hidden = true;
+      return;
+    } catch (e) {
+      const c = e && e.message;
+      msg = c === 'net' ? '手引きを開けませんでした。電波の良い所で、もう一度押してください。'
+        : c === 'key' ? '手引きを開けませんでした。手引きの作り直しが要ります。作った人に知らせてください。'
+        : 'この画面では手引きを開けません。いつものブラウザ（Chrome や Safari など）で開いてください。';
+    }
+    if (run !== guideRun) return;
+    st.textContent = msg; st.hidden = false;
+  }
+  // 手引きの枠を読み終えた時：中のリンク（#s6 など）を手引きの中で動かす（手引きの中の台本と同じ受け・台本が先に受けた時は何もしない）
+  //   手引き以外の物が入っていたら（読み込みの途中に中のリンクが押された等）、中身を捨てて手引きを開き直す
+  let guideRe = 0;
+  document.addEventListener('load', e => {
+    const f = e.target; if (!f || f.id !== 'guide-f' || f.dataset.ok !== '1') return;
+    let d = null; try { d = f.contentDocument; } catch (x) {}
+    if (!d || d.URL !== 'about:srcdoc') { guideShut(true); if (guideRe++ < 1) guideOpen(); return; }   // 開き直しは続けて1回まで
+    guideRe = 0;
+    d.addEventListener('click', ev => {
+      if (ev.defaultPrevented) return;
+      const a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null; if (!a) return;
+      const href = a.getAttribute('href') || ''; ev.preventDefault();
+      if (href.charAt(0) !== '#') return;
+      const t = d.getElementById(href.slice(1)); if (t) t.scrollIntoView({block: 'start'});
+    });
+  }, true);
+  const guideBack = () => { guideShut(false); const b = $('#ad-guide'); if (b) b.focus(); };
+  on('#ad-guide', 'click', guideOpen);
+  on('#guide-x', 'click', guideBack);
+  document.addEventListener('keydown', e => { const g = $('#guide'); if (e.key === 'Escape' && g && !g.hidden) guideBack(); });
 
   // 再読み込みしても管理画面のままにする（12/20 本人「リロードしても1時間くらい記憶して」）
   //   合言葉を打って開けた時だけ、このタブの中（sessionStorage）に、打ってから1時間預かる（開き直しでは延ばさない）
@@ -694,7 +764,7 @@
     try {
       let res;
       if (ENDPOINT) res = await post({action: 'admin', pw}, ac ? ac.signal : undefined);
-      else res = LOCAL_DEMO ? Object.assign({ok: true, dist: num(store.get('taisou-dist'), 100), paper: num(store.get('taisou-paper'), 0), deadline: store.get('taisou-deadline') || '', soft: store.get('taisou-soft') === '1', ltpl: (() => { try { return JSON.parse(store.get('taisou-ltpl') || '[]'); } catch (e2) { return []; } })()}, demoData()) : {ok: false, error: 'pw'};
+      else res = LOCAL_DEMO ? Object.assign({ok: true, gk: 'demo', dist: num(store.get('taisou-dist'), 100), paper: num(store.get('taisou-paper'), 0), deadline: store.get('taisou-deadline') || '', soft: store.get('taisou-soft') === '1', ltpl: (() => { try { return JSON.parse(store.get('taisou-ltpl') || '[]'); } catch (e2) { return []; } })()}, demoData()) : {ok: false, error: 'pw'};
       if (!res || !res.ok) {
         const c = res && res.error;
         if (auto && c !== 'busy') keepDel();   // 合言葉が変わった・締め出し中なら、預かった合言葉は捨てる（何度も送って締め出しを長引かせない）
@@ -702,7 +772,7 @@
           : c === 'busy' ? (auto ? '混み合っています。少し待ってから、ページを読み込み直してください。' : '混み合っています。少し待ってから、もう一度押してください。')
           : (auto ? 'もう一度、合言葉を入れてください。' : '合言葉が違います。');
       } else {
-        AD = {sign: normSign(res.sign || []), sv: normSv(res.sv || []), dist: Number(res.dist) || 0, paper: Number(res.paper) || 0, deadline: res.deadline || '', soft: !!res.soft, letter: Array.isArray(res.letter) ? res.letter : [], ltpl: Array.isArray(res.ltpl) ? res.ltpl : [], pw};
+        AD = {sign: normSign(res.sign || []), sv: normSv(res.sv || []), dist: Number(res.dist) || 0, paper: Number(res.paper) || 0, deadline: res.deadline || '', soft: !!res.soft, letter: Array.isArray(res.letter) ? res.letter : [], ltpl: Array.isArray(res.ltpl) ? res.ltpl : [], pw, gk: typeof res.gk === 'string' ? res.gk : ''};
         $('#pw').value = '';
         let top = 0;
         if (auto) {
