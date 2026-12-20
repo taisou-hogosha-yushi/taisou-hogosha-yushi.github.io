@@ -11,6 +11,9 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const pad = n => String(n).padStart(2, '0');
   const store = {get: k => { try { return localStorage.getItem(k); } catch(e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch(e) {} }, del: k => { try { localStorage.removeItem(k); } catch(e) {} }};
+  // 再読み込みの後に管理画面を開き直す間は、表の頁を出さずに「管理画面を開いています…」とだけ出す（開き直すかは台本の終わりで決める）
+  //   印は index.html の頭の1行が先に付ける（表の頁を一瞬も見せないため）。ここは念のため
+  try { if (sessionStorage.getItem('taisou-ad')) document.documentElement.classList.add('admin-wait'); } catch(e) {}
   const hex = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(b => b.toString(16).padStart(2, '0')).join(''); };
   // 名前の鍵：字の幅・空白・カタカナとひらがなの違いをそろえる（二重の見分けに使う）
   const nkey = s => String(s || '').normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/\s+/g, '').replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).toLowerCase();
@@ -147,8 +150,8 @@
   }
 
   // ── 送る（試しの時は送らない）
-  async function post(body){
-    const r = await fetch(ENDPOINT, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
+  async function post(body, signal){
+    const r = await fetch(ENDPOINT, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body), signal});
     return r.json();
   }
   // 混み合い（busy）と、つながらない・返事が壊れている時は、黙って3回まで送り直す（2秒・4秒・8秒＋ゆらぎ）
@@ -640,31 +643,91 @@
     ltSt(`「${name}」を消しました`);
   });
 
-  function openAdmin(){
+  // top＝再読み込みの後に開き直した時に戻す高さ（ふつうに開いた時はいちばん上から）
+  function openAdmin(top){
     document.body.classList.add('admin-on'); $('#ad-line').hidden = !inLine; $('#o-note').hidden = !inLine;
+    try { history.scrollRestoration = 'manual'; } catch(e) {}   // 管理画面の高さは自分で戻す（ブラウザの戻しとぶつけない）
     LT = Array.from({length: LT_MAX}, (_, i) => { const t = AD.ltpl && AD.ltpl[i]; return t && typeof t === 'object' ? Object.assign({}, t) : null; });
     const j = LT.findIndex(Boolean); ltSt(''); ltOpen(j >= 0 ? j : 0);
-    renderAdmin(); updBar(); window.scrollTo(0, 0);
+    renderAdmin(); updBar();
+    if (top > 0) { window.scrollTo(0, top); requestAnimationFrame(() => { if (AD) window.scrollTo(0, top); }); } else window.scrollTo(0, 0);
   }
   // 閉じたら、名前やメールが入る所（印刷用の中身も）を全部空にする
-  function closeAdmin(){ document.body.classList.remove('admin-on'); AD = null; VOPEN.clear(); VSTATE.clear(); TPL = []; LT = []; LTI = 0; ltBusy = false; ltLock(false); ['#c-sv', '#c-free', '#c-sign', '#c-days', '#c-dup', '#tpls', '#ltext', '#lt-sel', '#o-who', '#print'].forEach(s => { const el = $(s); if (el) el.innerHTML = ''; }); $$('#lt-f [data-k]').forEach(el => { el.value = ''; }); ltSt(''); updBar(); dispatchEvent(new Event('scroll')); }
+  function closeAdmin(){ keepDel(); try { history.scrollRestoration = 'auto'; } catch(e) {} document.body.classList.remove('admin-on'); AD = null; VOPEN.clear(); VSTATE.clear(); TPL = []; LT = []; LTI = 0; ltBusy = false; ltLock(false); ['#c-sv', '#c-free', '#c-sign', '#c-days', '#c-dup', '#tpls', '#ltext', '#lt-sel', '#o-who', '#print'].forEach(s => { const el = $(s); if (el) el.innerHTML = ''; }); $$('#lt-f [data-k]').forEach(el => { el.value = ''; }); ltSt(''); updBar(); dispatchEvent(new Event('scroll')); }
   $('#ad-close').addEventListener('click', closeAdmin);
 
-  $('#gate-f').addEventListener('submit', async e => {
-    e.preventDefault();
-    const pw = $('#pw').value.trim(), er = $('#gate-err'), go = $('#gate-go');
-    er.hidden = true; if (!pw) return;
+  // 再読み込みしても管理画面のままにする（12/20 本人「リロードしても1時間くらい記憶して」）
+  //   合言葉を打って開けた時だけ、このタブの中（sessionStorage）に、打ってから1時間預かる（開き直しでは延ばさない）
+  //   「閉じる」を押す・1時間たつ（開いたままでも消す）・合言葉が通らなくなる（締め出しも）・タブを閉じる、で忘れる。ふつうに開いたほかのタブ・ほかの端末には渡らない
+  //   ※ブラウザが閉じたタブを開き直した時・タブを複製した時は、ブラウザがこの預かりも戻すので、1時間のうちは開く
+  const KEEP = 'taisou-ad', KEEP_Y = 'taisou-ad-y', KEEP_MS = 60 * 60 * 1000, KEEP_WAIT = 20000;
+  const ss = {get: k => { try { return sessionStorage.getItem(k); } catch(e) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch(e) {} }, del: k => { try { sessionStorage.removeItem(k); } catch(e) {} }};
+  let keepT = 0;
+  function keepDel(){ clearTimeout(keepT); ss.del(KEEP); ss.del(KEEP_Y); }
+  // 預かりを読む：使える時は {pw, exp}・あったが使えない（1時間たった・中身が壊れた）時は 'old'・無い時は null
+  function keepGet(){
+    const raw = ss.get(KEEP); if (!raw) return null;
+    let o = null; try { o = JSON.parse(raw); } catch(e) {}
+    const now = Date.now();
+    if (o && typeof o.pw === 'string' && o.pw && typeof o.exp === 'number' && o.exp > now && o.exp <= now + KEEP_MS) return o;
+    keepDel(); return 'old';
+  }
+  // 1時間たったら、開いたままでも合言葉を消す（印だけ残し、次に読み込み直した時に「1時間たった」と知らせる）
+  function keepArm(exp){ clearTimeout(keepT); keepT = setTimeout(() => { ss.set(KEEP, '{"exp":0}'); ss.del(KEEP_Y); }, Math.max(0, exp - Date.now())); }
+  // 読み込み直す直前・裏に回った時に、管理画面の高さと開いていた引き出しを控える（開き直した後に戻す）
+  function keepPos(){ if (AD && /"pw"/.test(ss.get(KEEP) || '')) ss.set(KEEP_Y, JSON.stringify({top: Math.round(scrollY), st: [...VSTATE], op: [...VOPEN]})); }
+  addEventListener('pagehide', keepPos);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepPos(); });
+  function keepPosTake(){ let pos = null; try { pos = JSON.parse(ss.get(KEEP_Y) || 'null'); } catch(e) {} ss.del(KEEP_Y); return pos && typeof pos === 'object' ? pos : null; }
+  // 合言葉の欄を開いて知らせを出し、そこまで動かす
+  function gateShow(msg){ const er = $('#gate-err'), g = $('#gate'); er.textContent = msg; er.hidden = false; if (g) { g.open = true; requestAnimationFrame(() => g.scrollIntoView({block: 'center'})); } }
+
+  // auto＝再読み込みの後に、預かった合言葉で開き直す時（預かりの中身 {pw, exp} を渡す）・手で打った時は false
+  async function gateOpen(pw, auto){
+    const er = $('#gate-err'), go = $('#gate-go');
+    er.hidden = true;
     go.disabled = true; go.textContent = '確かめ中…';
+    let ok = false, msg = '';
+    // 開き直しの時だけ、受け口が返らなければ20秒で打ち切る（白い画面のまま待たせない）
+    const ac = auto && typeof AbortController === 'function' ? new AbortController() : null;
+    const tm = ac ? setTimeout(() => ac.abort(), KEEP_WAIT) : 0;
     try {
       let res;
-      if (ENDPOINT) res = await post({action: 'admin', pw});
+      if (ENDPOINT) res = await post({action: 'admin', pw}, ac ? ac.signal : undefined);
       else res = LOCAL_DEMO ? Object.assign({ok: true, dist: num(store.get('taisou-dist'), 100), paper: num(store.get('taisou-paper'), 0), deadline: store.get('taisou-deadline') || '', soft: store.get('taisou-soft') === '1', ltpl: (() => { try { return JSON.parse(store.get('taisou-ltpl') || '[]'); } catch (e2) { return []; } })()}, demoData()) : {ok: false, error: 'pw'};
-      if (!res || !res.ok) { const c = res && res.error; er.textContent = c === 'locked' ? '何度も違ったため、しばらく開けません。15分ほどしてから試してください。' : c === 'busy' ? '混み合っています。少し待ってから、もう一度押してください。' : '合言葉が違います。'; er.hidden = false; return; }
-      AD = {sign: normSign(res.sign || []), sv: normSv(res.sv || []), dist: Number(res.dist) || 0, paper: Number(res.paper) || 0, deadline: res.deadline || '', soft: !!res.soft, letter: Array.isArray(res.letter) ? res.letter : [], ltpl: Array.isArray(res.ltpl) ? res.ltpl : [], pw};
-      $('#pw').value = '';
-      openAdmin();
-    } catch (x) { er.textContent = 'つながりませんでした。電波の良い所で、もう一度押してください。'; er.hidden = false; }
-    finally { go.disabled = false; go.textContent = '開く'; }
+      if (!res || !res.ok) {
+        const c = res && res.error;
+        if (auto && c !== 'busy') keepDel();   // 合言葉が変わった・締め出し中なら、預かった合言葉は捨てる（何度も送って締め出しを長引かせない）
+        msg = c === 'locked' ? '何度も違ったため、しばらく開けません。15分ほどしてから試してください。'
+          : c === 'busy' ? (auto ? '混み合っています。少し待ってから、ページを読み込み直してください。' : '混み合っています。少し待ってから、もう一度押してください。')
+          : (auto ? 'もう一度、合言葉を入れてください。' : '合言葉が違います。');
+      } else {
+        AD = {sign: normSign(res.sign || []), sv: normSv(res.sv || []), dist: Number(res.dist) || 0, paper: Number(res.paper) || 0, deadline: res.deadline || '', soft: !!res.soft, letter: Array.isArray(res.letter) ? res.letter : [], ltpl: Array.isArray(res.ltpl) ? res.ltpl : [], pw};
+        $('#pw').value = '';
+        let top = 0;
+        if (auto) {
+          // 開き直した時は、読み込み直す前に開いていた引き出しと高さを戻す
+          const pos = keepPosTake();
+          if (pos) { top = Number(pos.top) || 0; (Array.isArray(pos.st) ? pos.st : []).forEach(k => { if (typeof k === 'string') VSTATE.add(k); }); (Array.isArray(pos.op) ? pos.op : []).forEach(k => { if (typeof k === 'string') VOPEN.add(k); }); }
+          keepArm(auto.exp);
+        } else {
+          const exp = Date.now() + KEEP_MS;   // 1時間は打った時から数える
+          ss.del(KEEP_Y); ss.set(KEEP, JSON.stringify({pw, exp})); keepArm(exp);
+        }
+        document.documentElement.classList.remove('admin-wait');
+        openAdmin(top); ok = true;
+      }
+    } catch (x) { msg = auto ? 'つながりませんでした。電波の良い所で、ページを読み込み直してください。' : 'つながりませんでした。電波の良い所で、もう一度押してください。'; }
+    finally { clearTimeout(tm); go.disabled = false; go.textContent = '開く'; document.documentElement.classList.remove('admin-wait'); }
+    if (ok) return;
+    if (auto) gateShow(msg);   // 開き直せなかった時は、合言葉の欄を開いて見せる
+    else { er.textContent = msg; er.hidden = false; }
+  }
+  $('#gate-f').addEventListener('submit', e => {
+    e.preventDefault();
+    const pw = $('#pw').value.trim();
+    $('#gate-err').hidden = true; if (!pw) return;
+    gateOpen(pw, false);
   });
 
   $('#tpls').addEventListener('click', async e => {
@@ -904,4 +967,8 @@
     applyDeadline(d, !!d && !soft && todayJST() > d, soft);
     if (/[?&]demo/.test(location.search)) { $('#cnt').textContent = uniq(normSign(demoData().sign)).length + num(store.get('taisou-paper'), 0); $('#count').hidden = false; }
   }
+  // 再読み込みの後：1時間以内に合言葉で開いていたら、そのまま管理画面を開き直す（待つ間の「開いています…」は台本の頭で出してある）
+  { const k = keepGet();
+    if (k && k !== 'old') gateOpen(k.pw, k);
+    else { document.documentElement.classList.remove('admin-wait'); if (k === 'old') gateShow('1時間たったので、もう一度合言葉を入れてください。'); } }
 })();
