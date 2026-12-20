@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Shippori+Mincho+B1:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261220u">
+<link rel="stylesheet" href="style.css?v=20261220v">
 <style id="pgsize">@page{size:A4 portrait;margin:14mm 12mm}</style>
 </head>
 <body>
@@ -179,7 +179,7 @@
       <div><span>署名</span><b id="k-s">0</b><small>名</small><em id="k-s2"></em></div>
       <div><span>うち新宿区に住む方</span><b id="k-w">0</b><small>名</small></div>
       <div><span>アンケート</span><b id="k-q">0</b><small>件</small></div>
-      <div><span>アンケートの回答率</span><b id="k-rate">0</b><small>%</small></div>
+      <div><span>アンケートの回答率</span><b id="k-rate">0</b><small>%</small><em id="k-rate1"></em><em class="k-rate2" id="k-rate2"></em></div>
     </div>
     <div class="rate"><i id="k-bar"></i></div>
     <p class="rate-note" id="k-note"></p>
@@ -217,9 +217,17 @@
     <h3 class="ad-part">アンケート</h3>
     <div class="charts" id="c-sv"></div>
     <div id="c-free"></div>
+    <div class="near">
+      <p class="near-h"><b>アンケートの PDF</b><em class="og-t give">提出用</em><small>いちばん下の「PDF・データ」と同じ物です</small></p>
+      <div class="outs"><button type="button" class="btn solid" data-go="o-sum">アンケート集計の PDF</button></div>
+    </div>
 
     <h3 class="ad-part">署名</h3>
     <div class="charts" id="c-sign"></div>
+    <div class="near">
+      <p class="near-h"><b>署名の PDF</b><em class="og-t give">提出用</em><small>いちばん下の「PDF・データ」と同じ物です</small></p>
+      <div class="outs"><button type="button" class="btn solid" data-go="o-sign">署名簿の PDF</button><button type="button" class="btn solid" data-go="o-sign1" hidden>署名簿の PDF：1回目の分</button><button type="button" class="btn solid" data-go="o-sign2" hidden>署名簿の PDF：追加の分</button></div>
+    </div>
 
     <div class="ad-sec">
       <h3>添えて届ける要望書<em>表の「要望書」のシートで直せます</em></h3>
@@ -332,6 +340,6 @@
 </dialog>
 
 <div id="print"></div>
-<script src="app.js?v=20261220u"></script>
+<script src="app.js?v=20261220v"></script>
 </body>
 </html>
