@@ -447,3 +447,26 @@ html.guide-on,html.guide-on body{overflow:hidden}
 .tpl-h .btn{flex:none;white-space:nowrap}
 .tpl-h b{word-break:auto-phrase;text-wrap:balance}
 .hb > span:first-child{word-break:auto-phrase}
+
+/* 取りまとめ役が隠した欄（12/20 本人「署名・アンケートの表示・非表示ボタン」）：その欄と、そこへ進むボタン・目次・人数・誘いの一文を消す */
+html.no-sign #sign-sec,html.no-sign .cta[href="#sign-sec"],html.no-sign .rail .p-sign,html.no-sign #count,html.no-sign .to-sign{display:none!important}
+/* 署名を隠しても、この端末から署名した人の「取り消す」だけは残す（app.js が has-mine を付ける・見出しと入力は隠す） */
+html.no-sign #sign-sec.has-mine{display:block!important}
+html.no-sign #sign-sec.has-mine > :not(#s-mine){display:none!important}
+html.no-sv #survey-sec,html.no-sv .cta[href="#survey-sec"],html.no-sv .rail .p-sv,html.no-sv #bar,html.no-sv .to-sv{display:none!important}
+html.no-sign .cta-note,html.no-sv .cta-note,html.no-sign .share-line,html.no-sv .share-line{display:none!important}
+html.no-sign .ctas,html.no-sv .ctas{grid-template-columns:1fr}
+html.no-sign.no-sv .ctas{display:none}
+/* 初めて開いた時は、受け口の返事（4秒まで）を待つ間だけ上のボタンを伏せる（場所は空けておく＝ずれない） */
+html.vis-wait .ctas,html.vis-wait .cta-note{visibility:hidden}
+/* 管理画面の「公開のページに出す欄」 */
+.vis{border-top:1px solid var(--hair)}
+.vis-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--hair)}
+.vis-tx b{display:block;font-size:16px}
+.vis-st{display:block;font-size:13px;color:var(--sub);word-break:auto-phrase}
+.vis-row.off .vis-st{color:var(--red);font-weight:700}
+.vis-st .nb{display:inline-block}
+.vis-go{flex:none;white-space:nowrap;min-width:9.5em}
+.vis-go.arm{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.vis-msg{margin:10px 0 0;font-size:14px;font-weight:700;word-break:auto-phrase}
+.vis-msg.ng{color:var(--red)}
