@@ -170,6 +170,8 @@ body.closed form,body.closed .act,body.closed .ctas,body.closed .cta-note,body.c
 .gate summary{cursor:pointer;width:max-content}
 .gate p{margin:6px 0}
 .gate form{display:flex;gap:8px;max-width:340px}
+/* 締め切った後も、合言葉の欄だけは出す（締め切り後も集計と PDF を作れるように・上の body.closed form より強く効く） */
+body.closed .gate form{display:flex}
 .gate input{flex:1;min-width:0;border:1px solid var(--ink);border-radius:0;font:inherit;padding:8px 10px}
 .gate .btn{min-height:42px;padding:6px 16px;font-size:14px}
 
