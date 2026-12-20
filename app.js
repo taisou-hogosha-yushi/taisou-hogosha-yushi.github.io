@@ -190,9 +190,10 @@
     try { await dlgSend(); dlg.close(); }
     catch (e) {
       const code = e && e.code;
-      $('#err').textContent = code === 'closed' ? '受付は終了しました。ご協力ありがとうございました。' : code === 'busy' ? '混み合っています。少し待ってから、もう一度押してください。' : '送れませんでした。電波の良い所で、もう一度押してください。';
+      $('#err').textContent = code === 'closed' ? '受付は終了しました。ご協力ありがとうございました。' : code === 'hidden' ? 'いまは、こちらの受付を止めています。ご協力ありがとうございました。' : code === 'busy' ? '混み合っています。少し待ってから、もう一度押してください。' : '送れませんでした。電波の良い所で、もう一度押してください。';
       $('#err').hidden = false;
       if (code === 'closed') applyDeadline(DEADLINE, true);
+      if (code === 'hidden') loadCount().catch(() => {});   // 開いている間に隠された＝今の形に読み直す
     }
     finally { sendWait = null; b.disabled = false; b.textContent = b.dataset.label; }
   });
@@ -203,6 +204,8 @@
   function renderSignMine(){
     // アンケートのお礼の「署名もする」は、この端末から署名がまだの時だけ出す
     const qs = $('#q-sign'); if (qs) qs.hidden = mine.sign.length > 0;
+    // 署名の欄を隠しても、この端末から署名した人の「取り消す」だけは残す（印 has-mine・見た目は style.css）
+    $('#sign-sec').classList.toggle('has-mine', mine.sign.length > 0); renumber();
     if (!mine.sign.length) { $('#s-mine').hidden = true; return; }
     $('#s-mine-list').innerHTML = mine.sign.map((m, i) => `<li><span>${esc(m.name)} さん<small>${md(m.ts)} に署名</small></span><button type="button" data-i="${i}">取り消す</button></li>`).join('');
     $('#s-mine').hidden = false;
@@ -391,7 +394,39 @@
     if (dt) dt.innerHTML = soft && DEADLINE ? '締め切り<span class="dt-sub">（目安）</span>' : '締め切り';
     if (DEADLINE) { const l = daysLeft(DEADLINE); el.innerHTML = esc(fmtDate(DEADLINE)) + (closed ? '' : l > 0 ? ` <span class="left">あと${l}日</span>` : l === 0 ? ' <span class="left">今日まで</span>' : soft ? ' <span class="left">追加で受付中</span>' : ''); row.hidden = false; }
     else row.hidden = true;
-    document.body.classList.toggle('closed', !!closed); updBar();
+    document.body.classList.toggle('closed', !!closed); updBar(); renumber();
+  }
+  // ── 取りまとめ役が隠した欄（12/20 本人「署名・アンケートの表示・非表示ボタン」）
+  //   印は html の no-sign・no-sv（見た目は style.css）。受け口の返事を端末に覚え、次に開いた時は index.html の頭の1行が先に付ける
+  const VIS_KEY = 'taisou-vis';
+  function applyVis(hs, hv){
+    const h = document.documentElement.classList;
+    h.toggle('no-sign', !!hs); h.toggle('no-sv', !!hv); h.remove('vis-wait');
+    store.set(VIS_KEY, JSON.stringify({s: hs ? 1 : 0, v: hv ? 1 : 0}));
+    renumber(); updBar();
+  }
+  // 見出しと目次の「一・二・三…」を、いま出ている欄だけで詰めて振り直す
+  const KN = '一二三四五六七八九';
+  function renumber(){
+    // 見出しまで隠れた節（署名を隠して取り消しの欄だけ残した時）は数えない
+    const seen = el => el && getComputedStyle(el).display !== 'none';
+    $$('main > section.part').filter(s => seen(s) && seen(s.querySelector('h2'))).forEach((s, i) => {
+      const k = s.querySelector('h2 .kn'), r = document.querySelector(`.rail a[href="#${s.id}"] .kn`);
+      if (k) k.textContent = KN[i] || ''; if (r) r.textContent = KN[i] || '';
+    });
+  }
+  // 受け口から、数・締め切り・隠した欄を読む（始まりと、隠した欄に送ってしまった時と、管理画面で変えた時）
+  async function loadCount(){
+    if (!ENDPOINT) return null;
+    const j = await (await fetch(ENDPOINT + '?action=count', {cache: 'no-store'})).json();
+    if (!j || !j.ok) return null;
+    // 署名の数は SHOW_MIN（50名）を超えてから出す（受け口もそれまでは数を返さない。古い受け口が数を返す間の守りも兼ねる）
+    const shown = typeof j.count === 'number' && j.count > SHOW_MIN;
+    if (shown) $('#cnt').textContent = j.count;
+    $('#count').hidden = !shown;
+    applyDeadline(j.deadline || '', !!j.closed, !!j.soft);
+    applyVis(!!j.hideSign, !!j.hideSv);
+    return j;
   }
   // 公開のページと外に貼る文に署名の数を出すのは、この数を超えてから（受け口 コード.gs の SHOW_MIN と同じ数にする）
   const SHOW_MIN = 50;
@@ -541,6 +576,7 @@
     const kc = $('#k-chk');
     if (kc) { const ns = AD.sign.filter(r => r.chk).length, nq = AD.sv.filter(r => r.chk).length; kc.hidden = !(ns + nq); kc.textContent = `要確認の送りがあります（署名\u00A0${ns}\u00A0件・アンケート\u00A0${nq}\u00A0件）。機械よけの欄に字が入っていました。ブラウザの自動入力のこともあるので、数には入れています。表（CSV）の「確かめ」の列で中身を見てください。`; }
     $('#set-dist').value = dist || ''; $('#set-paper').value = AD.paper || ''; $('#set-dead').value = AD.deadline || ''; if ($('#set-soft')) $('#set-soft').checked = !!AD.soft;
+    renderVis();
     TPL = tplTexts(t);
     $('#tpls').innerHTML = (t.total > SHOW_MIN ? '' : `<p class="ad-note">署名が${SHOW_MIN}名を超えるまでは、文の見本に数を入れていません（公開のページにも数を出していません）。</p>`) + TPL.map(([h, x], i) => `<div class="tpl"><div class="tpl-h"><b>${esc(h)}</b><button type="button" class="btn" data-i="${i}">コピー</button></div><div class="tx">${esc(x)}</div></div>`).join('');
     const gs = groups(AD.sign);
@@ -764,7 +800,7 @@
     try {
       let res;
       if (ENDPOINT) res = await post({action: 'admin', pw}, ac ? ac.signal : undefined);
-      else res = LOCAL_DEMO ? Object.assign({ok: true, gk: 'demo', dist: num(store.get('taisou-dist'), 100), paper: num(store.get('taisou-paper'), 0), deadline: store.get('taisou-deadline') || '', soft: store.get('taisou-soft') === '1', ltpl: (() => { try { return JSON.parse(store.get('taisou-ltpl') || '[]'); } catch (e2) { return []; } })()}, demoData()) : {ok: false, error: 'pw'};
+      else res = LOCAL_DEMO ? Object.assign({ok: true, gk: 'demo', dist: num(store.get('taisou-dist'), 100), paper: num(store.get('taisou-paper'), 0), deadline: store.get('taisou-deadline') || '', soft: store.get('taisou-soft') === '1', hideSign: store.get('taisou-hide-sign') === '1', hideSv: store.get('taisou-hide-sv') === '1', ltpl: (() => { try { return JSON.parse(store.get('taisou-ltpl') || '[]'); } catch (e2) { return []; } })()}, demoData()) : {ok: false, error: 'pw'};
       if (!res || !res.ok) {
         const c = res && res.error;
         if (auto && c !== 'busy') keepDel();   // 合言葉が変わった・締め出し中なら、預かった合言葉は捨てる（何度も送って締め出しを長引かせない）
@@ -772,7 +808,7 @@
           : c === 'busy' ? (auto ? '混み合っています。少し待ってから、ページを読み込み直してください。' : '混み合っています。少し待ってから、もう一度押してください。')
           : (auto ? 'もう一度、合言葉を入れてください。' : '合言葉が違います。');
       } else {
-        AD = {sign: normSign(res.sign || []), sv: normSv(res.sv || []), dist: Number(res.dist) || 0, paper: Number(res.paper) || 0, deadline: res.deadline || '', soft: !!res.soft, letter: Array.isArray(res.letter) ? res.letter : [], ltpl: Array.isArray(res.ltpl) ? res.ltpl : [], pw, gk: typeof res.gk === 'string' ? res.gk : ''};
+        AD = {sign: normSign(res.sign || []), sv: normSv(res.sv || []), dist: Number(res.dist) || 0, paper: Number(res.paper) || 0, deadline: res.deadline || '', soft: !!res.soft, hideSign: !!res.hideSign, hideSv: !!res.hideSv, letter: Array.isArray(res.letter) ? res.letter : [], ltpl: Array.isArray(res.ltpl) ? res.ltpl : [], pw, gk: typeof res.gk === 'string' ? res.gk : ''};
         $('#pw').value = '';
         let top = 0;
         if (auto) {
@@ -835,6 +871,49 @@
       b.textContent = msg;
     } catch (x) { b.textContent = '保存できませんでした'; }
     finally { b.disabled = false; setTimeout(() => b.textContent = '保存', msg === '保存しました' ? 2000 : 8000); }
+  });
+
+  // ── 公開のページに出す欄（出す・隠す）。隠す時だけ二度押し（6秒のうちにもう一度）。押すとすぐ受け口に入る
+  let visArm = 0;
+  function renderVis(){
+    if (!AD) return;
+    $$('.vis-row').forEach(r => {
+      const off = r.dataset.part === 'sign' ? AD.hideSign : AD.hideSv, b = r.querySelector('.vis-go');
+      r.classList.toggle('off', !!off);
+      const st = r.querySelector('.vis-st');
+      st.textContent = off ? '隠しています' : '出しています';
+      if (off) { const n = document.createElement('span'); n.className = 'nb'; n.textContent = '（受付も止めています）'; st.append(n); }
+      if (!b.disabled) { b.classList.remove('arm'); b.textContent = off ? '出す' : '隠す'; }
+    });
+  }
+  on('#vis-sec', 'click', async e => {
+    const b = e.target.closest('.vis-go'); if (!b || b.disabled || !AD) return;
+    const part = b.dataset.part, hide = !(part === 'sign' ? AD.hideSign : AD.hideSv), nm = part === 'sign' ? '署名' : 'アンケート', msg = $('#vis-msg');
+    clearTimeout(visArm);
+    if (hide && !b.classList.contains('arm')) {
+      renderVis(); b.classList.add('arm'); b.textContent = 'もう一度押すと隠す';
+      visArm = setTimeout(renderVis, 6000); return;
+    }
+    // 送っている間は、もう片方のボタンも押せなくする（返事の順が入れ替わって、表示が本当とずれないように）
+    $$('.vis-go').forEach(x => x.disabled = true); b.classList.remove('arm'); b.textContent = '変えています…'; msg.hidden = true;
+    let txt = '', ng = false;
+    try {
+      const j = await adminDo({action: 'vis', part, hide});
+      if (ENDPOINT && j && typeof j.hideSign === 'boolean') { AD.hideSign = j.hideSign; AD.hideSv = !!j.hideSv; }
+      else { if (part === 'sign') AD.hideSign = hide; else AD.hideSv = hide; store.set(part === 'sign' ? 'taisou-hide-sign' : 'taisou-hide-sv', hide ? '1' : '0'); }
+      txt = hide ? `${nm}の欄を隠しました。公開のページから消え、新しい受付も止まりました。` : `${nm}の欄を出しました。公開のページに戻り、受付も始まりました。`;
+      // 公開のページが読む返事でも確かめる。ずれていたら少し置いて読み直す（受け口には入っている＝押し直すと逆に戻るので、押し直しは勧めない）
+      if (ENDPOINT) {
+        for (let t = 0; t < 3; t++) {
+          if (t) await new Promise(r => setTimeout(r, 3000));
+          let c = null; try { c = await loadCount(); } catch (x2) {}
+          if (!c || !!(part === 'sign' ? c.hideSign : c.hideSv) === hide) break;
+          if (t === 2) txt = `${nm}の欄を${hide ? '隠し' : '出し'}ました。公開のページに映るまで、数分かかることがあります。このボタンは押し直さないでください。`;
+        }
+      } else applyVis(AD.hideSign, AD.hideSv);
+    } catch (x) { txt = '変えられませんでした。電波の良い所で、もう一度押してください。'; ng = true; }
+    $$('.vis-go').forEach(x => x.disabled = false); renderVis();
+    msg.textContent = txt; msg.classList.toggle('ng', ng); msg.hidden = false;
   });
 
   $('#c-dup').addEventListener('click', async e => {
@@ -1025,16 +1104,13 @@
   svGate(hadDraft);
   crossName();
   A.lens(); progress();
+  renumber();   // 前に覚えた「隠す」の印（index.html の頭の1行が付ける）に合わせて、返事を待つ間も番号を詰める
   if (ENDPOINT) {
-    fetch(ENDPOINT + '?action=count').then(r => r.json()).then(j => {
-      if (!j || !j.ok) return;
-      // 署名の数は SHOW_MIN（50名）を超えてから出す（受け口もそれまでは数を返さない。古い受け口が数を返す間の守りも兼ねる）
-      if (typeof j.count === 'number' && j.count > SHOW_MIN) { $('#cnt').textContent = j.count; $('#count').hidden = false; }
-      applyDeadline(j.deadline || '', !!j.closed, !!j.soft);
-    }).catch(() => {});
+    loadCount().catch(() => {});
   } else {
     const d = store.get('taisou-deadline') || '', soft = store.get('taisou-soft') === '1';
     applyDeadline(d, !!d && !soft && todayJST() > d, soft);
+    applyVis(store.get('taisou-hide-sign') === '1', store.get('taisou-hide-sv') === '1');
     if (/[?&]demo/.test(location.search)) { $('#cnt').textContent = uniq(normSign(demoData().sign)).length + num(store.get('taisou-paper'), 0); $('#count').hidden = false; }
   }
   // 再読み込みの後：1時間以内に合言葉で開いていたら、そのまま管理画面を開き直す（待つ間の「開いています…」は台本の頭で出してある）
