@@ -474,7 +474,7 @@
         `${vOld(r, latest) ? `<p class="vp-old">${vOld(r, latest)}</p>` : ''}<ol class="voices">${it.map(x => vLi(x.t, r.id + ':' + x.f + ':per', `<span class="vn">${esc(x.label)}</span>`, x.can ? vBtn(r, x.f) : '', x.can && r.hide.includes(x.f), true)).join('')}</ol><div class="vp-f"><button type="button" class="vpdf" data-id="${esc(r.id)}">この方の答えを PDF に</button></div>`);
     }).join('');
     const allOn = gs.length > 0 && gs.every(g => VSTATE.has('que:' + g.f));
-    $('#c-free').innerHTML = `<details class="vgrp" data-s="top"${VSTATE.has('top') ? ' open' : ''}><summary><span>自由に書かれた意見</span><em>${nPpl} 人・${nAns} 件</em></summary>${ppl.length
+    $('#c-free').innerHTML = `<details class="vgrp" data-s="top"${VSTATE.has('top') ? ' open' : ''}><summary><span class="vg-t"><span class="vg-top"><b class="vg-tag">生の声</b><em>${nPpl} 人・${nAns} 件</em></span><b class="vg-h">自由に書かれた意見</b><small class="vg-hint">※プルダウン（タップで一覧が出ます）</small></span><i class="vg-arr" aria-hidden="true"></i></summary>${ppl.length
       ? `<div class="vhd"><b>問いごとに読む</b><button type="button" class="vall-t" aria-pressed="${allOn}">${allOn ? '全部とじる' : '全部ひらく'}</button></div>${byQ}<div class="vhd"><b>答えた人ごとに読む</b><em>${nPpl} 人</em></div>${byP}`
       : '<p class="none">まだありません。</p>'}</details>`;
     fitSoon();
