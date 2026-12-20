@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Shippori+Mincho+B1:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261220x">
+<link rel="stylesheet" href="style.css?v=20261220y">
 <style id="pgsize">@page{size:A4 portrait;margin:14mm 12mm}</style>
 <script>/* 管理画面を再読み込みした時、開き直すまで表の頁を見せない（25秒たつ・台本が止まった時は外す） */try{if(sessionStorage.getItem('taisou-ad')){var d=document.documentElement;d.classList.add('admin-wait');setTimeout(function(){d.classList.remove('admin-wait')},25000);addEventListener('error',function(){d.classList.remove('admin-wait')})}}catch(e){}</script>
 </head>
@@ -168,7 +168,7 @@
   <div class="wrap">
     <div class="ad-head">
       <div><h2 id="ad-h">集計</h2><p>呼びかけ人だけが見られる画面です。閉じると消えます。</p></div>
-      <button type="button" class="btn" id="ad-close">閉じる</button>
+      <div class="ad-btns"><button type="button" class="btn" id="ad-guide">使い方の手引き</button><button type="button" class="btn" id="ad-close">閉じる</button></div>
     </div>
     <div class="ad-line" id="ad-line" hidden>
       <p>LINE の中では PDF と表（CSV）を作れません。画面の右上か右下にある点3つのボタン（…）を押して、いつも使うブラウザ（Chrome や <span class="nobr">Safari など）</span>で開き直してください。</p>
@@ -340,7 +340,12 @@
   </div>
 </dialog>
 
+<div id="guide" hidden role="dialog" aria-modal="true" aria-labelledby="guide-h">
+  <div class="guide-bar"><b id="guide-h">使い方の手引き</b><button type="button" class="btn" id="guide-x">閉じる</button></div>
+  <p class="guide-st" id="guide-st" hidden></p>
+  <iframe id="guide-f" title="使い方の手引き" hidden></iframe>
+</div>
 <div id="print"></div>
-<script src="app.js?v=20261220x"></script>
+<script src="app.js?v=20261220y"></script>
 </body>
 </html>
