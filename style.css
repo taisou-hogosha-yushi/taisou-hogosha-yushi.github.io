@@ -202,6 +202,9 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 #admin{display:none}
 body.admin-on #admin{display:block}
 body.admin-on .mast,body.admin-on .page{display:none}
+/* 再読み込みの後に管理画面を開き直している間（表の頁は出さない） */
+html.admin-wait .mast,html.admin-wait .page,html.admin-wait #bar{display:none}
+html.admin-wait body::before{content:"管理画面を開いています…";display:block;padding:96px 20px;text-align:center;font-size:15px;color:var(--sub)}
 #admin .wrap{max-width:1000px;margin:0 auto;padding:12px 20px 90px}
 .ad-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;border-bottom:3px solid var(--ink);padding:10px 0 12px}
 .ad-head h2{font-family:var(--head);font-weight:800;font-size:28px;margin:0;line-height:1.3}
