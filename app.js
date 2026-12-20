@@ -519,10 +519,21 @@
     if (sp && s1) s1.textContent = `ウェブで${fmtDate(AD.deadline)}までに届いた ${sp.first.length} 名（紙の署名は入りません）`;
     if (sp && s2) s2.textContent = `ウェブで${dlMD(AD.deadline)}より後に届いた ${sp.more.length} 名・1回目と重なりません（紙は入りません）`;
     renderOuts();
+    // 各所にちらした PDF のボタン（12/20 本人「各所にちらしてもいい」）：いちばん下の「PDF・データ」の同じボタンの字と、出す・出さないを写す
+    $$('#admin [data-go]').forEach(b => { const o = $('#' + b.dataset.go); b.hidden = !o || !!o.closest('[hidden]'); if (o) b.innerHTML = o.innerHTML; });
     $('#k-w').textContent = t.ward; $('#k-q').textContent = t.nq;
-    const rate = dist ? pct(t.nq, dist) : 0;
-    $('#k-rate').textContent = dist ? rate : '—'; $('#k-bar').style.width = Math.min(100, rate) + '%';
-    $('#k-note').textContent = dist ? `${dist} 人に配って、アンケート ${t.nq} 件（${rate}%）・署名 ${t.total} 名` : '「設定」に配った人数を入れると、回答率が出ます。';
+    // 回答率は2つ（12/20 本人「両方出しておくか」）
+    //   大きい数＝署名の数に対するアンケートの数（上の「署名」と「アンケート」の数どうしの割り算・いつでも出る）
+    //     ※名前で照らす数え方にはしない（アンケートだけ答えて署名していない方もいて、上の2つの数と合わなく見えるため）
+    //   下の小さい字＝配った人数に対する割合（「設定」に配った人数を入れた時だけ）
+    const sRate = pct(t.nq, t.total), rate = dist ? pct(t.nq, dist) : 0;
+    $('#k-rate').textContent = t.total ? sRate : '—'; $('#k-bar').style.width = Math.min(100, t.total ? sRate : 0) + '%';
+    const r1 = $('#k-rate1'), r2 = $('#k-rate2');
+    // 言葉の途中で折れないよう、ひとかたまりの所は nobr で包む（中身は数だけ）
+    if (r1) r1.innerHTML = t.total ? `署名 ${t.total} 名に対して、<span class="nobr">アンケート ${t.nq} 件</span>` : '署名がまだありません';
+    if (r2) r2.innerHTML = dist ? `配った ${dist} 人に対しては <span class="nobr">${rate}%（${t.nq} 件）</span>` : '配った人数に対しては —（「設定」に入れると出ます）';
+    // 棒の下の一文＝棒の説明だけ（棒は大きい数と同じ「署名に対する割合」。配った人数の割合は箱の中の2行目に出す）
+    $('#k-note').textContent = t.total ? `棒は、署名に対するアンケートの割合（${sRate}%）です。` : '署名が入ると、棒に割合が出ます。';
     // 機械よけの欄に字があった送りの数（捨てずに残してある。中身を見て判断してもらう）
     const kc = $('#k-chk');
     if (kc) { const ns = AD.sign.filter(r => r.chk).length, nq = AD.sv.filter(r => r.chk).length; kc.hidden = !(ns + nq); kc.textContent = `要確認の送りがあります（署名\u00A0${ns}\u00A0件・アンケート\u00A0${nq}\u00A0件）。機械よけの欄に字が入っていました。ブラウザの自動入力のこともあるので、数には入れています。表（CSV）の「確かめ」の列で中身を見てください。`; }
@@ -759,6 +770,8 @@
     h += `<section class="pg"><h2>${esc(listH)}</h2><table><thead><tr><th style="width:4em">No.</th><th>署名者氏名</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td></tr>`).join('')}</tbody></table></section>`;
     doPrint(h);
   }
+  // ちらした PDF のボタン＝いちばん下の同じボタンを押したのと同じ（LINE の中の案内も同じ所に出る）
+  $('#admin').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; const o = $('#' + b.dataset.go); if (o && !o.disabled) o.click(); });
   $('#o-sign').addEventListener('click', () => signPdf('all'));
   $('#o-sign1')?.addEventListener('click', () => signPdf('first'));
   $('#o-sign2')?.addEventListener('click', () => signPdf('more'));
