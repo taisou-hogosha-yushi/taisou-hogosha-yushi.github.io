@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Shippori+Mincho+B1:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261220q">
+<link rel="stylesheet" href="style.css?v=20261220r">
 <style id="pgsize">@page{size:A4 portrait;margin:14mm 12mm}</style>
 </head>
 <body>
@@ -267,20 +267,43 @@
         <a class="btn solid ext-open" href="./?openExternalBrowser=1#gate">いつものブラウザで開き直す</a>
         <small>開き直した先で、もう一度合言葉を入れてください。</small>
       </div>
-      <div class="outs">
-        <button type="button" class="btn solid" id="o-sign">提出用：署名簿の PDF<small>要望の文・署名の数・署名者の一覧（同じ名前は1つ）</small></button>
-        <div class="outs-parts" id="o-parts" hidden>
-          <button type="button" class="btn solid" id="o-sign1">提出用：1回目の分の署名簿 PDF<small></small></button>
-          <button type="button" class="btn solid" id="o-sign2">提出用：追加の分の署名簿 PDF<small></small></button>
-        </div>
-        <button type="button" class="btn solid" id="o-sum">提出用：アンケート集計の PDF<small>問いごとの数と割合・自由記入（「載せない」は外す）</small></button>
-        <button type="button" class="btn" id="o-paper">紙の署名用紙（白紙）<small>自筆・住所の欄つき。区議会への請願にも使える形</small></button>
-        <button type="button" class="btn" id="o-letter">要望書の PDF<small>上の発起人の文</small></button>
-        <button type="button" class="btn" id="o-svall">アンケート全回答の PDF<small>1件ずつ全部・呼びかけ人の控え</small></button>
-        <button type="button" class="btn" id="o-csv-s">署名の表（CSV）<small>Excel・Google スプレッドシートで開ける</small></button>
-        <button type="button" class="btn" id="o-csv-q">アンケートの表（CSV）<small>Excel・Google スプレッドシートで開ける・呼びかけ人の控え（外に出さない）</small></button>
-      </div>
       <p class="ad-note">PDF のボタンを押すと印刷の画面が開きます。送り先を「PDF に保存」にすると PDF のファイルになり、そのまま紙にも刷れます。</p>
+      <div class="og">
+        <h4>区と運営会社に出す物<em class="og-t give">提出用</em></h4>
+        <div class="outs">
+          <button type="button" class="btn solid" id="o-letter">要望書の PDF<small>上の「添えて届ける要望書」の文（宛名・日付つき）</small></button>
+          <button type="button" class="btn solid" id="o-sign">署名簿の PDF<small>要望の文・署名の数・署名者の一覧（同じ名前は1つ）</small></button>
+          <div class="outs-parts" id="o-parts" hidden>
+            <button type="button" class="btn solid" id="o-sign1">署名簿の PDF：1回目の分<small></small></button>
+            <button type="button" class="btn solid" id="o-sign2">署名簿の PDF：追加の分<small></small></button>
+          </div>
+          <button type="button" class="btn solid" id="o-sum">アンケート集計の PDF<small>問いごとの数と割合・ご意見（「載せない」は外す）・答えた方のお名前</small></button>
+        </div>
+      </div>
+      <div class="og">
+        <h4>アンケートの答え<em class="og-t keep">控え・外に出さない</em></h4>
+        <div class="outs">
+          <button type="button" class="btn" id="o-svall">全員分の PDF<small>1人ずつ区切って、全部の問いの答えを並べます</small></button>
+          <div class="o-one">
+            <label for="o-who">1人分の PDF<small>お名前を選ぶと、その方の答えだけを作ります</small></label>
+            <select id="o-who"></select>
+            <button type="button" class="btn" id="o-svone" disabled>この方の PDF を作る</button>
+          </div>
+        </div>
+      </div>
+      <div class="og">
+        <h4>紙で署名を集める時</h4>
+        <div class="outs">
+          <button type="button" class="btn" id="o-paper">紙の署名用紙（白紙）の PDF<small>自筆・住所の欄つき（12 人分）。区議会への請願にも使える形</small></button>
+        </div>
+      </div>
+      <div class="og">
+        <h4>表のファイル（CSV）<em class="og-t">Excel・Google スプレッドシートで開く</em></h4>
+        <div class="outs">
+          <button type="button" class="btn" id="o-csv-s">署名の表<small>署名の全部（同じ名前の2件目以降も・数えるかの印つき）</small></button>
+          <button type="button" class="btn" id="o-csv-q">アンケートの表<small>アンケートの全部・控え（外に出さない）</small></button>
+        </div>
+      </div>
     </div>
   </div>
 </section>
@@ -309,6 +332,6 @@
 </dialog>
 
 <div id="print"></div>
-<script src="app.js?v=20261220q"></script>
+<script src="app.js?v=20261220r"></script>
 </body>
 </html>
