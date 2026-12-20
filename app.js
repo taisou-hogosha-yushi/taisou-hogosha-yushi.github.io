@@ -443,14 +443,69 @@
     if (soft) tpl.push(['追加のお願い（1回目の提出のあと）', `1回目の要望書の提出のあとも、追加の署名とアンケートを受け付けています。\n${thanksN}\nまだの方、ご家族の方も、お一人ずつ署名できます。署名は名前だけで30秒です。\n${shareUrl}`]);
     return tpl;
   }
+  // 自由に書く答え：ふだんは閉じた1つの引き出し。開くと「問いごと」と「答えた人ごと」の2つの仕分けが並ぶ
+  //   問いごと＝その問いの答えを全部（長い答えは3行まで＋続きを読む）。「全部ひらく」で全部の問いを一度に開く（＝全体）
+  //   人ごと＝その人の答えだけを全文で。下に「この方の答えを PDF に」
+  //   開いた所は、載せる・載せないを押して描き直しても開いたまま（VSTATE＝引き出し・VOPEN＝続きを読む）
+  const VOPEN = new Set(), VSTATE = new Set();
+  const vLi = (txt, key, head, btn, off, full) => { const o = full || VOPEN.has(key); return `<li class="${off ? 'off' : ''}${o ? ' open' : ''}" data-v="${esc(key)}"><div class="vh">${head}${btn}</div><div class="vb"><span class="vx">${esc(txt)}</span>${full ? '' : `<button type="button" class="vmore" aria-expanded="${o}" hidden>${o ? '閉じる' : '続きを読む'}</button>`}</div></li>`; };
+  const vBtn = (r, f) => { const h = r.hide.includes(f); return `<button type="button" class="vt" data-id="${esc(r.id)}" data-f="${f}" aria-pressed="${h}">${h ? '載せる' : '載せない'}</button>`; };
+  const vWho = r => String(r.name || '').trim() || '（お名前なし）';
+  // 同じお名前で答え直した時の前の回答（数えない）には印を付ける
+  const vOld = (r, latest) => latest.has(r) ? '' : '<span class="vtag">前の回答・数えない</span>';
+  // その人の答え＝自由に書く問い＋「その他」の中身
+  const vItems = r => [...SVT.filter(q => r[q.id]).map(q => ({f: q.id, t: r[q.id], label: q.short, can: true})), ...SVC.filter(q => q.other && r[q.id + '_other']).map(q => ({f: q.id + '_other', t: r[q.id + '_other'], label: q.no + '「その他」の中身', can: false}))];
+  // 問いごとの仕分け＝自由に書く問い（載せない を選べる）＋「その他」の中身のある問い
+  const vGroups = sv => [...SVT.map(q => ({f: q.id, label: q.short, can: true})), ...SVC.filter(q => q.other).map(q => ({f: q.id + '_other', label: q.no + '「その他」の中身', can: false}))].map(g => Object.assign(g, {a: sv.filter(r => r[g.f])})).filter(g => g.a.length);
+  const vDet = (k, cls, name, meta, body) => `<details class="vp${cls}" data-s="${esc(k)}"${VSTATE.has(k) ? ' open' : ''}><summary><span class="vp-n">${name}</span><span class="vp-m">${meta}</span></summary>${body}</details>`;
   function renderFree(){
-    const sv = AD.sv;
-    const others = SVC.filter(q => q.other).map(q => [q, sv.map(r => r[q.id + '_other']).filter(Boolean)]).filter(([, a]) => a.length);
-    $('#c-free').innerHTML = SVT.map(q => {
-      const a = sv.filter(r => r[q.id]), off = a.filter(r => r.hide.includes(q.id)).length;
-      return `<div class="ad-sec"><h3>${esc(q.short)}<em>${a.length} 件${off ? `・載せない ${off} 件` : ''}</em></h3>${a.length ? `<ol class="voices">${a.map(r => { const h = r.hide.includes(q.id); return `<li class="${h ? 'off' : ''}"><div class="vr"><span>${esc(r[q.id])}</span><button type="button" class="vt" data-id="${esc(r.id)}" data-f="${q.id}" aria-pressed="${h}">${h ? '載せる' : '載せない'}</button></div></li>`; }).join('')}</ol>` : '<p class="none">まだありません。</p>'}</div>`;
-    }).join('') + others.map(([q, a]) => `<div class="ad-sec"><h3>${esc(q.no)}「その他」の中身<em>${a.length} 件</em></h3><ol class="voices">${a.map(x => `<li><div class="vr"><span>${esc(x)}</span></div></li>`).join('')}</ol></div>`).join('');
+    // 開いた直後に描き直しても閉じないよう、いまの画面の開け閉めを先に拾い直す
+    $$('#c-free details[data-s]').forEach(d => { if (d.open) VSTATE.add(d.dataset.s); else VSTATE.delete(d.dataset.s); });
+    const sv = AD.sv, latest = new Set(svLatest(sv)), ppl = sv.map(r => [r, vItems(r)]).filter(([, it]) => it.length), gs = vGroups(sv);
+    const nAns = ppl.reduce((s, [, it]) => s + it.length, 0), nPpl = new Set(ppl.map(([r]) => nkey(r.name) || '#' + r.id)).size;
+    const head = r => `<span class="vn">${esc(vWho(r))}</span>${r.ts ? `<span class="vd">${esc(mdhm(r.ts))}</span>` : ''}${vOld(r, latest)}`;
+    const byQ = gs.map(g => {
+      const off = g.can ? g.a.filter(r => r.hide.includes(g.f)).length : 0;
+      return vDet('que:' + g.f, ' vq', esc(g.label), `${g.a.length} 件${off ? `・載せない ${off}` : ''}`, `<ol class="voices">${g.a.map(r => vLi(r[g.f], r.id + ':' + g.f, head(r), g.can ? vBtn(r, g.f) : '', g.can && r.hide.includes(g.f))).join('')}</ol>`);
+    }).join('');
+    const byP = ppl.map(([r, it]) => {
+      const off = it.filter(x => x.can && r.hide.includes(x.f)).length;
+      return vDet('per:' + r.id, '', esc(vWho(r)), `${r.ts ? esc(mdhm(r.ts)) + '・' : ''}${it.length} 件${off ? `・載せない ${off}` : ''}`,
+        `${vOld(r, latest) ? `<p class="vp-old">${vOld(r, latest)}</p>` : ''}<ol class="voices">${it.map(x => vLi(x.t, r.id + ':' + x.f + ':per', `<span class="vn">${esc(x.label)}</span>`, x.can ? vBtn(r, x.f) : '', x.can && r.hide.includes(x.f), true)).join('')}</ol><div class="vp-f"><button type="button" class="vpdf" data-id="${esc(r.id)}">この方の答えを PDF に</button></div>`);
+    }).join('');
+    const allOn = gs.length > 0 && gs.every(g => VSTATE.has('que:' + g.f));
+    $('#c-free').innerHTML = `<details class="vgrp" data-s="top"${VSTATE.has('top') ? ' open' : ''}><summary><span>自由に書かれた意見</span><em>${nPpl} 人・${nAns} 件</em></summary>${ppl.length
+      ? `<div class="vhd"><b>問いごとに読む</b><button type="button" class="vall-t" aria-pressed="${allOn}">${allOn ? '全部とじる' : '全部ひらく'}</button></div>${byQ}<div class="vhd"><b>答えた人ごとに読む</b><em>${nPpl} 人</em></div>${byP}`
+      : '<p class="none">まだありません。</p>'}</details>`;
+    fitSoon();
   }
+  // 「全部ひらく／全部とじる」の文字を、問いの引き出しの開き具合に合わせる
+  function vAllSync(){
+    const b = $('#c-free .vall-t'); if (!b) return;
+    const on = $$('#c-free .vq').every(d => d.open);
+    b.textContent = on ? '全部とじる' : '全部ひらく'; b.setAttribute('aria-pressed', on);
+  }
+  // PDF・データの所：1人分の選び口（新しく答えた順・同じお名前は1つにまとめる）と、全員分の数
+  function renderOuts(){
+    const sel = $('#o-who'), b = $('#o-svone'), sa = $('#o-svall small'), pick = new Map();
+    [...AD.sv].reverse().forEach(r => { const k = nkey(r.name) || '#' + r.id; if (!pick.has(k)) pick.set(k, r); });
+    if (sa) sa.textContent = `${pick.size} 人分${AD.sv.length > pick.size ? `（答え直しを含めて ${AD.sv.length} 件）` : ''}。1人ずつ区切って、全部の答えを並べます`;
+    if (!sel) return;
+    const cur = sel.value, list = [...pick.values()];
+    sel.innerHTML = `<option value="">お名前を選ぶ（${list.length} 人・新しく答えた順）</option>` + list.map(r => { const n = svSame(r).length; return `<option value="${esc(r.id)}">${esc(vWho(r))}${r.ts ? `　${esc(mdhm(r.ts))}` : ''}${n > 1 ? `（${n} 回答えた）` : ''}</option>`; }).join('');
+    sel.value = list.some(r => r.id === cur) ? cur : '';
+    if (b) b.disabled = !sel.value;
+  }
+  // 行数は画面の幅で変わるので、描いた後と幅が変わった時に測り直す
+  function fitVoices(){
+    const xs = $$('#c-free li[data-v]').map(li => [li, li.querySelector('.vx'), li.querySelector('.vmore')]).filter(([, x, b]) => x && b);
+    const need = xs.map(([li, x]) => li.classList.contains('open') || x.scrollHeight > x.clientHeight + 2);
+    xs.forEach(([, , b], i) => { b.hidden = !need[i]; });
+  }
+  let fitRq = 0;
+  const fitSoon = () => { if (!fitRq) fitRq = requestAnimationFrame(() => { fitRq = 0; fitVoices(); }); };
+  let fitT = 0;
+  addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(() => { if (document.body.classList.contains('admin-on')) fitVoices(); }, 150); });
   function renderAdmin(){
     const t = totals(), dist = AD.dist, sp = splitOK() ? signParts(t) : null;
     $('#k-s').textContent = t.total; $('#k-s2').textContent = `ウェブ ${t.web}・紙 ${t.paper}` + (sp ? `（ウェブのうち ${dlMD(AD.deadline)}まで ${sp.first.length}・その後の追加 ${sp.more.length}）` : '');
@@ -460,6 +515,7 @@
     if (s0) s0.textContent = sp ? '1回目と追加を合わせた全部（2回目の提出には「追加の分」を使う）' : '要望の文・署名の数・署名者の一覧（同じ名前は1つ）';
     if (sp && s1) s1.textContent = `ウェブで${fmtDate(AD.deadline)}までに届いた ${sp.first.length} 名（紙の署名は入りません）`;
     if (sp && s2) s2.textContent = `ウェブで${dlMD(AD.deadline)}より後に届いた ${sp.more.length} 名・1回目と重なりません（紙は入りません）`;
+    renderOuts();
     $('#k-w').textContent = t.ward; $('#k-q').textContent = t.nq;
     const rate = dist ? pct(t.nq, dist) : 0;
     $('#k-rate').textContent = dist ? rate : '—'; $('#k-bar').style.width = Math.min(100, rate) + '%';
@@ -577,7 +633,7 @@
     renderAdmin(); updBar(); window.scrollTo(0, 0);
   }
   // 閉じたら、名前やメールが入る所（印刷用の中身も）を全部空にする
-  function closeAdmin(){ document.body.classList.remove('admin-on'); AD = null; TPL = []; LT = []; LTI = 0; ltBusy = false; ltLock(false); ['#c-sv', '#c-free', '#c-sign', '#c-days', '#c-dup', '#tpls', '#ltext', '#lt-sel', '#print'].forEach(s => { const el = $(s); if (el) el.innerHTML = ''; }); $$('#lt-f [data-k]').forEach(el => { el.value = ''; }); ltSt(''); updBar(); dispatchEvent(new Event('scroll')); }
+  function closeAdmin(){ document.body.classList.remove('admin-on'); AD = null; VOPEN.clear(); VSTATE.clear(); TPL = []; LT = []; LTI = 0; ltBusy = false; ltLock(false); ['#c-sv', '#c-free', '#c-sign', '#c-days', '#c-dup', '#tpls', '#ltext', '#lt-sel', '#o-who', '#print'].forEach(s => { const el = $(s); if (el) el.innerHTML = ''; }); $$('#lt-f [data-k]').forEach(el => { el.value = ''; }); ltSt(''); updBar(); dispatchEvent(new Event('scroll')); }
   $('#ad-close').addEventListener('click', closeAdmin);
 
   $('#gate-f').addEventListener('submit', async e => {
@@ -642,11 +698,34 @@
     catch (x) { rows.forEach((r, i) => r.sep = prev[i]); renderAdmin(); alert('保存できませんでした。もう一度押してください。'); }
   });
 
+  // 引き出しの開け閉めを覚える
+  $('#c-free').addEventListener('toggle', e => {
+    const d = e.target; if (!d || !d.matches || !d.matches('details[data-s]')) return;
+    const k = d.dataset.s;
+    if (d.open) VSTATE.add(k); else VSTATE.delete(k);
+    if (d.open) fitSoon();
+    if (k.startsWith('que:')) vAllSync();
+  }, true);
   $('#c-free').addEventListener('click', async e => {
+    // 全部ひらく＝問いごとの引き出しを全部開く（もう一度押すと全部とじる）
+    const all = e.target.closest('.vall-t');
+    if (all) { const ds = $$('#c-free .vq'), on = !ds.every(d => d.open); ds.forEach(d => { d.open = on; }); if (!on) all.closest('.vhd').scrollIntoView({block: 'nearest'}); return; }
+    const pdf = e.target.closest('.vpdf');
+    if (pdf) { const r = AD.sv.find(x => x.id === pdf.dataset.id); if (r) svPdf(svSame(r), true); return; }
+    const m = e.target.closest('.vmore');
+    if (m) {
+      const li = m.closest('li'), k = li.dataset.v, on = !li.classList.contains('open');
+      li.classList.toggle('open', on); if (on) VOPEN.add(k); else VOPEN.delete(k);
+      m.setAttribute('aria-expanded', on); m.textContent = on ? '閉じる' : '続きを読む';
+      // 長い答えを閉じた時、その答えが画面の上に消えていたら、その答えの所まで戻す
+      if (!on) { fitVoices(); if (li.getBoundingClientRect().top < 0) li.scrollIntoView({block: 'start'}); }
+      return;
+    }
     const b = e.target.closest('button[data-id]'); if (!b) return;
     const r = AD.sv.find(x => x.id === b.dataset.id); if (!r) return;
     const f = b.dataset.f, hide = !r.hide.includes(f), prev = r.hide.slice();
-    r.hide = hide ? [...r.hide, f] : r.hide.filter(x => x !== f); renderFree();
+    const at = b.closest('li') && b.closest('li').dataset.v, refocus = () => { const nl = at && $$('#c-free li[data-v]').find(li => li.dataset.v === at), nb = nl && nl.querySelector('.vt'); if (nb) nb.focus({preventScroll: true}); };
+    r.hide = hide ? [...r.hide, f] : r.hide.filter(x => x !== f); renderFree(); refocus();
     try { await adminDo({action: 'hide', id: r.id, field: f, hide}); }
     catch (x) { r.hide = prev; renderFree(); alert('保存できませんでした。もう一度押してください。'); }
   });
@@ -711,14 +790,26 @@
 
   $('#o-letter').addEventListener('click', () => { if (printOK()) doPrint(letterHtml()); });
 
-  // 控え：アンケートを1件ずつ
-  $('#o-svall').addEventListener('click', () => {
+  // 控え：アンケートの答え（全員分＝1人ずつ区切って全部の問い／1人分＝選んだ方だけ）。外には出さない
+  const svCell = (r, q) => { let x = r[q.id]; if (Array.isArray(x)) x = x.map(s => q.cols === 'ages' ? ageLabel(s) : s).join('、'); if (q.other && r[q.id + '_other']) x += `（その他：${r[q.id + '_other']}）`; if (q.type === 'text' && x && r.hide.includes(q.id)) x += '　［提出には載せない］'; return x || '—'; };
+  // 同じお名前（書き方の揺れも同じに見る）の答えをまとめる。新しい順
+  const svSame = r => { const k = nkey(r.name); return k ? AD.sv.filter(x => nkey(x.name) === k).sort((x, y) => byTs(y, x)) : [r]; };
+  const svLong = r => vItems(r).reduce((n, x) => n + String(x.t).length, 0) > 500;
+  const svCard = (r, latest) => `<div class="card${svLong(r) ? ' long' : ''}"><b>${esc(vWho(r))}<span>No.${AD.sv.indexOf(r) + 1}${r.ts ? `・${esc(mdhm(r.ts))} の回答` : ''}${latest.has(r) ? '' : '・前の回答（同じお名前で答え直しがあり、数には入れていません）'}</span></b><dl>${A.Q.filter(q => q.type !== 'name').map(q => `<dt>${esc(q.short)}</dt><dd>${esc(svCell(r, q))}</dd>`).join('')}</dl></div>`;
+  function svPdf(rows, one){
+    if (!rows.length) { alert('アンケートの答えは、まだありません。'); return; }
     if (!printOK()) return;
-    const rows = AD.sv;
-    const cell = (r, q) => { let x = r[q.id]; if (Array.isArray(x)) x = x.map(s => q.cols === 'ages' ? ageLabel(s) : s).join('、'); if (q.other && r[q.id + '_other']) x += `（その他：${r[q.id + '_other']}）`; if (q.type === 'text' && x && r.hide.includes(q.id)) x += '　［提出には載せない］'; return x || '—'; };
-    doPrint(`<h2>アンケート全回答（${rows.length} 件）<small>呼びかけ人の控えです。外には出さないでください。</small></h2>` +
-      rows.map((r, i) => `<div class="card"><b>No.${i + 1}　${mdhm(r.ts)}</b><dl>${A.Q.map(q => `<dt>${esc(q.short)}</dt><dd>${esc(cell(r, q))}</dd>`).join('')}</dl></div>`).join(''));
+    const latest = new Set(svLatest(AD.sv)), np = new Set(rows.map(r => nkey(r.name) || '#' + r.id)).size;
+    const note = one ? (rows.length > 1 ? `${rows.length} 回答えています（上が新しい回答）。` : '') : `${np} 人・${rows.length} 件。最初に答えた順に1人ずつ区切り、答え直しはその方の所に新しい順でまとめています。`;
+    doPrint(`<h2>${one ? `アンケートの答え（1人分）：${esc(vWho(rows[0]))}` : 'アンケートの答え（全員分）'}<small>${note}呼びかけ人の控えです。外には出さないでください。${wareki(new Date())} 作成</small></h2>` + rows.map(r => svCard(r, latest)).join(''));
+  }
+  $('#o-svall').addEventListener('click', () => {
+    const seen = new Set(), rows = [];
+    AD.sv.forEach(r => { const k = nkey(r.name) || '#' + r.id; if (!seen.has(k)) { seen.add(k); rows.push(...svSame(r)); } });
+    svPdf(rows, false);
   });
+  $('#o-svone')?.addEventListener('click', () => { const sel = $('#o-who'), r = sel && AD.sv.find(x => x.id === sel.value); if (!r) { if (sel) sel.focus(); return; } svPdf(svSame(r), true); });
+  $('#o-who')?.addEventListener('change', e => { const b = $('#o-svone'); if (b) b.disabled = !e.target.value; });
 
   function csv(head, lines, name){
     const q = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
