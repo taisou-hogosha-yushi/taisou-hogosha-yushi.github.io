@@ -474,8 +474,11 @@
         `${vOld(r, latest) ? `<p class="vp-old">${vOld(r, latest)}</p>` : ''}<ol class="voices">${it.map(x => vLi(x.t, r.id + ':' + x.f + ':per', `<span class="vn">${esc(x.label)}</span>`, x.can ? vBtn(r, x.f) : '', x.can && r.hide.includes(x.f), true)).join('')}</ol><div class="vp-f"><button type="button" class="vpdf" data-id="${esc(r.id)}">この方の答えを PDF に</button></div>`);
     }).join('');
     const allOn = gs.length > 0 && gs.every(g => VSTATE.has('que:' + g.f));
+    // 人ごとの一覧の下に「全員分の答えを PDF に」（下の PDF・データの「全員分の PDF」と同じ物・12/20 本人）。自由記入のない方も含めた、アンケートに答えた方全員
+    const nAll = new Set(sv.map(r => nkey(r.name) || '#' + r.id)).size;
+    const allPdf = `<div class="vp-all"><button type="button" class="vpdf-all">全員分の答えを PDF に</button><small>アンケートに答えた ${nAll} 人全員の答えを、1人ずつ区切って1つの PDF にします</small></div>`;
     $('#c-free').innerHTML = `<details class="vgrp" data-s="top"${VSTATE.has('top') ? ' open' : ''}><summary><span class="vg-t"><span class="vg-top"><b class="vg-tag">生の声</b><em>${nPpl} 人・${nAns} 件</em></span><b class="vg-h">自由に書かれた意見</b><small class="vg-hint">※プルダウン（タップで一覧が出ます）</small></span><i class="vg-arr" aria-hidden="true"></i></summary>${ppl.length
-      ? `<div class="vhd"><b>問いごとに読む</b><button type="button" class="vall-t" aria-pressed="${allOn}">${allOn ? '全部とじる' : '全部ひらく'}</button></div>${byQ}<div class="vhd"><b>答えた人ごとに読む</b><em>${nPpl} 人</em></div>${byP}`
+      ? `<div class="vhd"><b>問いごとに読む</b><button type="button" class="vall-t" aria-pressed="${allOn}">${allOn ? '全部とじる' : '全部ひらく'}</button></div>${byQ}<div class="vhd"><b>答えた人ごとに読む</b><em>${nPpl} 人</em></div>${byP}${allPdf}`
       : '<p class="none">まだありません。</p>'}</details>`;
     fitSoon();
   }
@@ -712,6 +715,7 @@
     if (all) { const ds = $$('#c-free .vq'), on = !ds.every(d => d.open); ds.forEach(d => { d.open = on; }); if (!on) all.closest('.vhd').scrollIntoView({block: 'nearest'}); return; }
     const pdf = e.target.closest('.vpdf');
     if (pdf) { const r = AD.sv.find(x => x.id === pdf.dataset.id); if (r) svPdf(svSame(r), true); return; }
+    if (e.target.closest('.vpdf-all')) { svAllPdf(); return; }
     const m = e.target.closest('.vmore');
     if (m) {
       const li = m.closest('li'), k = li.dataset.v, on = !li.classList.contains('open');
@@ -803,11 +807,13 @@
     const note = one ? (rows.length > 1 ? `${rows.length} 回答えています（上が新しい回答）。` : '') : `${np} 人・${rows.length} 件。最初に答えた順に1人ずつ区切り、答え直しはその方の所に新しい順でまとめています。`;
     doPrint(`<h2>${one ? `アンケートの答え（1人分）：${esc(vWho(rows[0]))}` : 'アンケートの答え（全員分）'}<small>${note}呼びかけ人の控えです。外には出さないでください。${wareki(new Date())} 作成</small></h2>` + rows.map(r => svCard(r, latest)).join(''));
   }
-  $('#o-svall').addEventListener('click', () => {
+  // 全員分：PDF・データの「全員分の PDF」と、自由記入の人ごとの一覧の下のボタンの両方から呼ぶ
+  function svAllPdf(){
     const seen = new Set(), rows = [];
     AD.sv.forEach(r => { const k = nkey(r.name) || '#' + r.id; if (!seen.has(k)) { seen.add(k); rows.push(...svSame(r)); } });
     svPdf(rows, false);
-  });
+  }
+  $('#o-svall').addEventListener('click', svAllPdf);
   $('#o-svone')?.addEventListener('click', () => { const sel = $('#o-who'), r = sel && AD.sv.find(x => x.id === sel.value); if (!r) { if (sel) sel.focus(); return; } svPdf(svSame(r), true); });
   $('#o-who')?.addEventListener('change', e => { const b = $('#o-svone'); if (b) b.disabled = !e.target.value; });
 
