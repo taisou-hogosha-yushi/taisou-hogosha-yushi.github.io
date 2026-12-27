@@ -448,6 +448,18 @@
   const groups = rows => { const g = new Map(); rows.forEach(r => { if (!g.has(r.key)) g.set(r.key, []); g.get(r.key).push(r); }); return [...g.values()].filter(a => a.length > 1); };
   // アンケートは、同じお名前の回答は日時のいちばん新しい1件だけを数える（「前の回答を直す」と同じ扱い・別の端末から答え直した時も二重にしない）。お名前のない回答はそのまま。表と全回答の控えは全部残す（12/19 本人）
   const svLatest = rows => { const last = new Map(); rows.forEach(r => { const k = nkey(r.name); if (k) last.set(k, r); }); return rows.filter(r => { const k = nkey(r.name); return !k || last.get(k) === r; }); };
+  // アンケートに答えた方のお名前（同じお名前は1つ・名前の順）＝集計の PDF の最後の一覧と、モザイクのお一人ずつの並び
+  const svPeople = () => { const seen = new Set(); return svLatest(AD.sv).map(r => String(r.name || '').trim()).filter(s => s && !seen.has(nkey(s)) && seen.add(nkey(s))).sort((x, y) => x.localeCompare(y, 'ja')); };
+  // ── 集計の PDF のお名前のモザイク（12/27 本人「管理画面で全体オンオフ・個別でこの人のモザイクだけ消したい／したい」）
+  //   決めは受け口に置く（ほかの端末で開いても同じ）。お名前そのものは送らず、そろえたお名前から作る12字の印で決める
+  //   all＝全員にかける・list＝最後の一覧にもかける・exc＝全体の決めと逆にした方の印
+  const MZ_RE = /^[0-9a-f]{12}$/;
+  const mzKey = s => { const k = nkey(s); if (!k) return ''; let a = 2166136261, b = 5381; for (let i = 0; i < k.length; i++) { const c = k.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = (Math.imul(b, 33) + c) | 0; } return ((a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0')).slice(0, 12); };
+  const mzNorm = m => ({all: !!m && m.all === true, list: !(m && m.list === false), exc: m && Array.isArray(m.exc) ? [...new Set(m.exc.filter(k => typeof k === 'string' && MZ_RE.test(k)))] : []});
+  const mzOn = s => { const k = mzKey(s); return !!k && AD.mz.all !== AD.mz.exc.includes(k); };
+  // 灰色の升目の絵（字は入れない＝PDF にお名前の字が残らない）。幅はお名前の長さによらず同じ
+  let mzSeed = 20261224;
+  const mzImg = () => { let r = ''; for (let y = 0; y < 2; y++) for (let x = 0; x < 8; x++) { mzSeed = (mzSeed * 48271) % 2147483647; const g = Math.round(105 + mzSeed / 2147483647 * 115); r += `<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="rgb(${g},${g},${g})"/>`; } return `<svg class="mz-img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 2" preserveAspectRatio="none" shape-rendering="crispEdges" style="display:inline-block;width:4.4em;height:1.1em;vertical-align:-0.2em">${r}</svg>`; };
   function totals(){ const u = uniq(AD.sign), web = u.length, paper = AD.paper || 0; return {u, web, paper, total: web + paper, ward: u.filter(r => r.area === AREA[0]).length, nq: svLatest(AD.sv).length}; }
   // 目安の締め切りの時は、ウェブの署名を「目安の日まで（1回目）」と「その後（追加）」に分ける（同じ名前は全体で1つ＝重ならない）
   const dlMD = s => s ? `${+s.slice(5, 7)}/${+s.slice(8, 10)}` : '';
@@ -577,6 +589,7 @@
     if (kc) { const ns = AD.sign.filter(r => r.chk).length, nq = AD.sv.filter(r => r.chk).length; kc.hidden = !(ns + nq); kc.textContent = `要確認の送りがあります（署名\u00A0${ns}\u00A0件・アンケート\u00A0${nq}\u00A0件）。機械よけの欄に字が入っていました。ブラウザの自動入力のこともあるので、数には入れています。表（CSV）の「確かめ」の列で中身を見てください。`; }
     $('#set-dist').value = dist || ''; $('#set-paper').value = AD.paper || ''; $('#set-dead').value = AD.deadline || ''; if ($('#set-soft')) $('#set-soft').checked = !!AD.soft;
     renderVis();
+    renderMz();
     TPL = tplTexts(t);
     $('#tpls').innerHTML = (t.total > SHOW_MIN ? '' : `<p class="ad-note">署名が${SHOW_MIN}名を超えるまでは、文の見本に数を入れていません（公開のページにも数を出していません）。</p>`) + TPL.map(([h, x], i) => `<div class="tpl"><div class="tpl-h"><b>${esc(h)}</b><button type="button" class="btn" data-i="${i}">コピー</button></div><div class="tx">${esc(x)}</div></div>`).join('');
     const gs = groups(AD.sign);
@@ -689,7 +702,7 @@
     if (top > 0) { window.scrollTo(0, top); requestAnimationFrame(() => { if (AD) window.scrollTo(0, top); }); } else window.scrollTo(0, 0);
   }
   // 閉じたら、名前やメールが入る所（印刷用の中身も）を全部空にする
-  function closeAdmin(){ guideShut(true); keepDel(); try { history.scrollRestoration = 'auto'; } catch(e) {} document.body.classList.remove('admin-on'); AD = null; VOPEN.clear(); VSTATE.clear(); TPL = []; LT = []; LTI = 0; ltBusy = false; ltLock(false); ['#c-sv', '#c-free', '#c-sign', '#c-days', '#c-dup', '#tpls', '#ltext', '#lt-sel', '#o-who', '#print'].forEach(s => { const el = $(s); if (el) el.innerHTML = ''; }); $$('#lt-f [data-k]').forEach(el => { el.value = ''; }); ltSt(''); updBar(); dispatchEvent(new Event('scroll')); }
+  function closeAdmin(){ guideShut(true); keepDel(); try { history.scrollRestoration = 'auto'; } catch(e) {} document.body.classList.remove('admin-on'); AD = null; VOPEN.clear(); VSTATE.clear(); TPL = []; LT = []; LTI = 0; ltBusy = false; ltLock(false); ['#c-sv', '#c-free', '#c-sign', '#c-days', '#c-dup', '#tpls', '#ltext', '#lt-sel', '#o-who', '#print'].forEach(s => { const el = $(s); if (el) el.innerHTML = ''; }); $$('#lt-f [data-k]').forEach(el => { el.value = ''; }); ltSt(''); mzReset(); updBar(); dispatchEvent(new Event('scroll')); }
   $('#ad-close').addEventListener('click', closeAdmin);
 
   // 使い方の手引き（12/20 本人「管理画面への暗証番号入力後の画面なら、管理人しかみれないやろ」）
@@ -800,7 +813,7 @@
     try {
       let res;
       if (ENDPOINT) res = await post({action: 'admin', pw}, ac ? ac.signal : undefined);
-      else res = LOCAL_DEMO ? Object.assign({ok: true, gk: 'demo', dist: num(store.get('taisou-dist'), 100), paper: num(store.get('taisou-paper'), 0), deadline: store.get('taisou-deadline') || '', soft: store.get('taisou-soft') === '1', hideSign: store.get('taisou-hide-sign') === '1', hideSv: store.get('taisou-hide-sv') === '1', ltpl: (() => { try { return JSON.parse(store.get('taisou-ltpl') || '[]'); } catch (e2) { return []; } })()}, demoData()) : {ok: false, error: 'pw'};
+      else res = LOCAL_DEMO ? Object.assign({ok: true, gk: 'demo', dist: num(store.get('taisou-dist'), 100), paper: num(store.get('taisou-paper'), 0), deadline: store.get('taisou-deadline') || '', soft: store.get('taisou-soft') === '1', hideSign: store.get('taisou-hide-sign') === '1', hideSv: store.get('taisou-hide-sv') === '1', ltpl: (() => { try { return JSON.parse(store.get('taisou-ltpl') || '[]'); } catch (e2) { return []; } })(), mz: (() => { try { return JSON.parse(store.get('taisou-mz') || 'null'); } catch (e2) { return null; } })()}, demoData()) : {ok: false, error: 'pw'};
       if (!res || !res.ok) {
         const c = res && res.error;
         if (auto && c !== 'busy') keepDel();   // 合言葉が変わった・締め出し中なら、預かった合言葉は捨てる（何度も送って締め出しを長引かせない）
@@ -808,7 +821,8 @@
           : c === 'busy' ? (auto ? '混み合っています。少し待ってから、ページを読み込み直してください。' : '混み合っています。少し待ってから、もう一度押してください。')
           : (auto ? 'もう一度、合言葉を入れてください。' : '合言葉が違います。');
       } else {
-        AD = {sign: normSign(res.sign || []), sv: normSv(res.sv || []), dist: Number(res.dist) || 0, paper: Number(res.paper) || 0, deadline: res.deadline || '', soft: !!res.soft, hideSign: !!res.hideSign, hideSv: !!res.hideSv, letter: Array.isArray(res.letter) ? res.letter : [], ltpl: Array.isArray(res.ltpl) ? res.ltpl : [], pw, gk: typeof res.gk === 'string' ? res.gk : ''};
+        AD = {sign: normSign(res.sign || []), sv: normSv(res.sv || []), dist: Number(res.dist) || 0, paper: Number(res.paper) || 0, deadline: res.deadline || '', soft: !!res.soft, hideSign: !!res.hideSign, hideSv: !!res.hideSv, letter: Array.isArray(res.letter) ? res.letter : [], ltpl: Array.isArray(res.ltpl) ? res.ltpl : [], pw, gk: typeof res.gk === 'string' ? res.gk : '', mz: mzNorm(res.mz)};
+        mzStart(res);
         $('#pw').value = '';
         let top = 0;
         if (auto) {
@@ -916,6 +930,129 @@
     msg.textContent = txt; msg.classList.toggle('ng', ng); msg.hidden = false;
   });
 
+  // ── 集計の PDF のお名前のモザイク（決めの欄）
+  //   押すと画面に先に映し、受け口へ1つずつ順に送る。送り終わった時に、受け口の最後の返事（今の全部の決め）にそろえる
+  //   失敗があった時は、送り終わった後に受け口から読み直す。読めなければ、最後に受け口から聞いた決めに戻し、集計の PDF を作らせない（決めが確かでないまま、お名前を出さない）
+  //   ほかの端末で変えた分は、画面に戻った時・欄を開いた時・開いている間は90秒ごとに読み直して拾う
+  //   合言葉違い・締め出しの返事が来たら送るのを止める（押し続けて、呼びかけ人みんなが締め出されないように）。古い受け口（決めを返さない）の間は欄を止める（PDF は全員にかかる）
+  //   「全員に…」は、お一人ずつ決めた方がいる時だけ二度押し（6秒で戻る）・送る間は「全員に…」を止める
+  let mzArm = 0, mzBusy = 0, mzGen = 0, mzQ = Promise.resolve(), mzSrv = null, mzBad = false, mzStop = '', mzTick = 0;
+  const mzCopy = m => ({all: m.all, list: m.list, exc: m.exc.slice()});
+  const MZ_STOP = {pw: '合言葉が変わったか、合っていません。閉じて、合言葉を入れ直してください（このまま押し続けると、しばらく開けなくなります）。', locked: '何度も合言葉が違ったため、しばらく保存できません。15分ほどしてから、閉じて開き直してください。', old: 'この欄は、受け口の更新が済むと使えます。いまは、集計の PDF のお名前はそのまま出ます。'};
+  const mzExN = () => { const ex = new Set(AD.mz.exc); return svPeople().filter(s => ex.has(mzKey(s))).length; };
+  const mzMsg = (t, ng) => { const m = $('#mz-msg'); if (!m) return; m.textContent = t; m.classList.toggle('ng', !!ng); m.hidden = !t; };
+  const mzFilter = () => { const q = nkey($('#mz-q') ? $('#mz-q').value : ''); $$('#mz-ul li[data-n]').forEach(li => { li.hidden = !!q && !li.dataset.n.includes(q); }); };
+  function renderMz(){
+    if (!AD || !$('#mz-sec')) return;
+    const m = AD.mz, ppl = svPeople(), keys = ppl.map(mzKey), ex = new Set(m.exc), nOn = ppl.filter(mzOn).length, nEx = keys.filter(k => ex.has(k)).length, off = !!mzStop;
+    // 閉じたままでも、今の決めが分かるように題の下に出す
+    const now = $('#mz-now'); if (now) now.textContent = `いま：${m.all ? '全員にかけています' : 'だれにもかけていません'}${nEx ? `（${m.all ? 'お名前を出す方' : 'かける方'}\u00A0${nEx}\u00A0名）` : ''}${m.list ? '' : '・最後の一覧はお名前のまま'}${off ? '・いまは変えられません' : ''}`;
+    $('#mz-st').innerHTML = `<b>${m.all ? 'いまは、全員にかけています' : 'いまは、だれにもかけていません'}</b>`
+      + (ppl.length ? `<span>かける方 ${nOn} 名・お名前を出す方 ${ppl.length - nOn} 名</span>${nEx ? `<span>うち、お一人ずつ決めた方 ${nEx} 名</span>` : ''}` : '')
+      + `<span>最後の一覧：${m.list ? 'ご意見と同じようにかけます' : 'お名前をそのまま出します'}</span>`;
+    $$('.mz-go').forEach(b => { b.disabled = off || mzBusy > 0; b.classList.remove('arm'); b.classList.toggle('solid', (b.dataset.all === '1') === m.all && !nEx); b.textContent = b.dataset.all === '1' ? '全員にかける' : '全員外す'; });
+    const li = $('#mz-list'); if (li) { li.checked = m.list; li.disabled = off; }
+    $('#mz-n').textContent = `（${ppl.length} 名）`;
+    // お一人ずつの並びは、顔ぶれが同じなら描き直さずに印だけ変える（押している最中の行が消えて、タップが抜けないように）
+    const ul = $('#mz-ul'), same = ppl.length && ul.children.length === ppl.length && [...ul.children].every((c, i) => c.dataset.k === keys[i]);
+    if (!same) ul.innerHTML = ppl.length ? ppl.map((s, i) => `<li data-n="${esc(nkey(s))}" data-k="${keys[i]}"><span class="mz-nm">${esc(s)}<em hidden>個別</em></span><div class="seg" role="group" aria-label="モザイク"><button type="button" data-k="${keys[i]}" data-on="1">かける</button><button type="button" data-k="${keys[i]}" data-on="0">出す</button></div></li>`).join('') : '<li class="none">まだ、お名前のある回答はありません。</li>';
+    if (ppl.length) [...ul.children].forEach((r, i) => { const k = keys[i], on = m.all !== ex.has(k), [b1, b0] = r.querySelectorAll('button'); r.querySelector('em').hidden = !ex.has(k); b1.setAttribute('aria-pressed', on); b0.setAttribute('aria-pressed', !on); b1.disabled = b0.disabled = off; });
+    if (off) mzMsg(MZ_STOP[mzStop], true);
+    mzFilter();
+  }
+  // 管理画面を開いた時（gateOpen）＝受け口の決めを控え、読み直しの時計を回す
+  function mzStart(res){
+    mzGen++; mzBusy = 0; mzBad = false; mzQ = Promise.resolve(); clearTimeout(mzArm); clearInterval(mzTick);
+    AD.mzOk = !ENDPOINT || !!(res && res.mz && typeof res.mz === 'object');
+    mzStop = AD.mzOk ? '' : 'old';
+    mzSrv = mzCopy(AD.mz);
+    mzTick = setInterval(() => { if (document.visibilityState === 'visible') mzPull(); }, 90000);
+  }
+  function mzReset(){ mzGen++; mzBusy = 0; mzBad = false; mzStop = ''; clearTimeout(mzArm); clearInterval(mzTick); mzMsg(''); const q = $('#mz-q'), d = $('#mz-each'), sec = $('#mz-sec'), u = $('#mz-ul'), s = $('#mz-st'), n = $('#mz-now'); if (q) q.value = ''; if (d) d.open = false; if (sec) sec.open = false; if (u) u.innerHTML = ''; if (s) s.innerHTML = ''; if (n) n.textContent = ''; }
+  // 受け口から今の決めだけを読む（読むだけ）。読めたら true
+  async function mzPull(){
+    if (!ENDPOINT || !AD || mzStop || mzBusy) return false;
+    const gen = mzGen;
+    try {
+      const j = await adminDo({action: 'mz', get: true}, AD.pw);
+      if (gen !== mzGen || !AD || mzBusy || !j || !j.mz) return false;
+      const was = mzBad;
+      mzSrv = mzNorm(j.mz); AD.mz = mzCopy(mzSrv); mzBad = false;
+      if (was) mzMsg('受け口の決めを読み直して、そろえました。集計の PDF も作れます。');   // 「確かめられませんでした」を残さない
+      renderMz();
+      return true;
+    } catch (x) {
+      const c = x && x.message;
+      if (gen === mzGen && AD && (c === 'pw' || c === 'locked')) { mzStop = c; renderMz(); }
+      return false;
+    }
+  }
+  // undo＝失敗した時に、画面をその1つだけ前に戻す（送り終わった後に受け口の決めでそろえ直す）
+  function mzSend(body, undo, okMsg){
+    if (mzStop || !AD) return;
+    const gen = mzGen, pw = AD.pw;
+    mzBusy++; renderMz();
+    mzQ = mzQ.catch(() => {}).then(async () => {
+      let j = null, ng = '';
+      if (mzStop) ng = mzStop;   // 先の1つで合言葉違いが分かった＝残りは送らない
+      else { try { j = await adminDo(Object.assign({action: 'mz'}, body), pw); } catch (x) { ng = (x && x.message) || 'ng'; } }
+      if (gen !== mzGen || !AD) return;   // 送っている間に閉じた
+      mzBusy = Math.max(0, mzBusy - 1);
+      if (ng) {
+        undo(); mzBad = true;
+        if (ng === 'pw' || ng === 'locked') mzStop = ng;
+        const t = MZ_STOP[ng] || (ng === 'full' ? 'お一人ずつ決めた方が多すぎて、保存できませんでした。「全員に…」で全体を切り替えてから、お一人ずつ決め直してください。' : '保存できませんでした。電波の良い所で、もう一度押してください。');
+        mzMsg(t, true);
+        if (body.key) alert(t);   // お一人ずつの並びは長く、上の知らせが見えないことがある
+      } else {
+        if (ENDPOINT) { if (j && j.mz) mzSrv = mzNorm(j.mz); }
+        else { mzSrv = mzCopy(AD.mz); store.set('taisou-mz', JSON.stringify(AD.mz)); }
+        if (okMsg) mzMsg(okMsg);
+      }
+      if (!mzBusy) {
+        if (mzBad && ENDPOINT && !mzStop) { renderMz(); await mzPull(); if (gen !== mzGen || !AD) return; }
+        if (!mzBusy) {
+          AD.mz = mzCopy(mzSrv);
+          if (mzBad && !mzStop) mzMsg('保存できなかった分があり、受け口の決めを確かめられませんでした。電波の良い所で、ページを読み込み直してください（それまで、集計の PDF は作れません）。', true);
+        }
+      }
+      renderMz();
+    });
+  }
+  on('#mz-sec', 'click', e => {
+    if (!AD || mzStop) return;
+    const g = e.target.closest('.mz-go');
+    if (g) {
+      if (g.disabled) return;
+      const all = g.dataset.all === '1', m = AD.mz, nEx = mzExN();
+      clearTimeout(mzArm);
+      if (m.all === all && !m.exc.length) { renderMz(); mzMsg(all ? 'もう、全員にかけています。' : 'もう、だれにもかけていません。'); return; }
+      if (nEx && !g.classList.contains('arm')) { renderMz(); g.classList.add('arm'); g.textContent = `もう一度押すと、お一人ずつ決めた ${nEx} 名もそろえます`; mzArm = setTimeout(renderMz, 6000); return; }
+      const prev = mzCopy(m);
+      AD.mz = {all, list: m.list, exc: []};
+      mzSend({all}, () => { AD.mz = prev; }, all ? '全員にかけました。集計の PDF のお名前は、全部モザイクになります。' : '全員外しました。集計の PDF に、お名前がそのまま出ます。');
+      return;
+    }
+    const p = e.target.closest('#mz-ul button[data-k]');
+    if (!p || p.disabled) return;
+    const k = p.dataset.k, on1 = p.dataset.on === '1', m = AD.mz;
+    if (!MZ_RE.test(k) || (m.all !== m.exc.includes(k)) === on1) return;
+    const had = m.exc.includes(k);
+    m.exc = m.exc.filter(x => x !== k); if (on1 !== m.all) m.exc.push(k);
+    mzMsg('');
+    mzSend({key: k, on: on1}, () => { AD.mz.exc = AD.mz.exc.filter(x => x !== k); if (had) AD.mz.exc.push(k); });
+  });
+  on('#mz-list', 'change', e => {
+    if (!AD || mzStop) return;
+    const v = e.target.checked, prev = AD.mz.list;
+    AD.mz.list = v;
+    mzSend({list: v}, () => { AD.mz.list = prev; }, v ? '最後の一覧のお名前にも、同じようにかけます。' : '最後の一覧は、お名前をそのまま出します（ご意見の後ろのお名前は、上の決めどおり）。');
+  });
+  on('#mz-q', 'input', mzFilter);
+  // 欄を開いた時と、画面に戻った時に、ほかの端末で変えた分を拾う
+  { const sec = $('#mz-sec'); if (sec) sec.addEventListener('toggle', () => { if (sec.open) mzPull(); }); }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && AD) mzPull(); });
+
   $('#c-dup').addEventListener('click', async e => {
     const b = e.target.closest('button[data-k]'); if (!b) return;
     const key = b.dataset.k, sep = b.dataset.sep === '1', rows = AD.sign.filter(r => r.key === key), prev = rows.map(r => r.sep);
@@ -991,6 +1128,8 @@
   // 提出用：アンケートの集計（「載せない」は外す）
   $('#o-sum').addEventListener('click', () => {
     if (!printOK()) return;
+    // モザイクの決めを保存している間・受け口と確かめられない間は作らせない（決めが確かでないまま、お名前を出さない）
+    if (AD.mzOk && (mzBusy || mzBad)) { alert(mzBusy ? 'モザイクの決めを保存しています。少し待ってから、もう一度押してください。' : 'モザイクの決めを受け口と確かめられていません。電波の良い所で、ページを読み込み直してから作ってください。'); return; }
     const rows = svLatest(AD.sv), n = rows.length, span = n ? `${md(rows[0].ts)}〜${md(rows[n - 1].ts)}` : '';
     let h = `<section class="pg"><p class="pr">${wareki(new Date())}</p><h1>新宿スポーツセンター 体操教室についての保護者アンケート<br>集計結果</h1>
       <p>回答 ${n} 件（${span}）。選んでいただいた答えは人数の合計です。ご意見には、書いた方のお名前を添えています。最後に、答えた方のお名前の一覧を載せています。</p>
@@ -998,10 +1137,14 @@
         return `<h3>${esc(q.no)}　${esc(q.label)}${note}</h3><table class="st"><thead><tr><th>答え</th><th>件数</th><th>割合</th></tr></thead><tbody>${tally(rows, q).map(([l, c]) => `<tr><td>${esc(l)}</td><td>${c}</td><td>${pct(c, n)}%</td></tr>`).join('')}</tbody></table>`; }).join('')}</section>`;
     // 自由記入は問いごとに決まった混ぜ方で載せる（何回刷っても同じ並び）。ご意見には書いた方のお名前を添える（12/19 本人「ご意見に名前」）
     const mix = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); } return x >>> 0; };
-    SVT.forEach(q => { const a = rows.filter(r => r[q.id] && !r.hide.includes(q.id)).sort((x, y) => mix(q.id + ':' + x.id) - mix(q.id + ':' + y.id)).map(r => ({t: r[q.id], n: String(r.name || '').trim()})); if (a.length) h += `<section class="pg"><h2>${esc(q.no)}　${esc(q.label)}<small>${a.length} 件</small></h2><ol class="pv">${a.map(x => `<li>${esc(x.t)}${x.n ? `<span class="who">— ${esc(x.n)}</span>` : ''}</li>`).join('')}</ol></section>`; });
+    // お名前は、モザイクの決め（12/27）でかける方だけ灰色の升目の絵に置き換える（字は入れない）
+    mzSeed = 20261224;
+    SVT.forEach(q => { const a = rows.filter(r => r[q.id] && !r.hide.includes(q.id)).sort((x, y) => mix(q.id + ':' + x.id) - mix(q.id + ':' + y.id)).map(r => ({t: r[q.id], n: String(r.name || '').trim()})); if (a.length) h += `<section class="pg"><h2>${esc(q.no)}　${esc(q.label)}<small>${a.length} 件</small></h2><ol class="pv">${a.map(x => `<li>${esc(x.t)}${x.n ? `<span class="who">— ${mzOn(x.n) ? mzImg() : esc(x.n)}</span>` : ''}</li>`).join('')}</ol></section>`; });
     // 答えた方のお名前の一覧（12/19 本人：区と運営にも届ける）。名前の順・同じお名前は1つ
-    const seen = new Set(), names = rows.map(r => String(r.name || '').trim()).filter(s => s && !seen.has(nkey(s)) && seen.add(nkey(s))).sort((x, y) => x.localeCompare(y, 'ja')), noName = rows.filter(r => !String(r.name || '').trim()).length;
-    if (names.length) h += `<section class="pg"><h2>ご回答いただいた方<small>${names.length} 名</small></h2>${noName ? `<p class="small">このほか、お名前のない回答が ${noName} 件あります。</p>` : ''}<table><thead><tr><th style="width:4em">No.</th><th>お名前</th></tr></thead><tbody>${names.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s)}</td></tr>`).join('')}</tbody></table></section>`;
+    //   伏せた方は一覧の最後にまとめる（名前の順の位置と前後の名前から、伏せた方が推し量られないように）
+    const names = svPeople(), noName = rows.filter(r => !String(r.name || '').trim()).length, hideL = s => AD.mz.list && mzOn(s), shown = names.filter(s => !hideL(s)), nHid = names.length - shown.length;
+    const cells = [...shown.map(s => esc(s)), ...Array.from({length: nHid}, () => mzImg())];
+    if (names.length) h += `<section class="pg"><h2>ご回答いただいた方<small>${names.length} 名</small></h2>${noName ? `<p class="small">このほか、お名前のない回答が ${noName} 件あります。</p>` : ''}${nHid && shown.length ? `<p class="small">お名前を伏せた方 ${nHid} 名は、一覧の最後にまとめています。</p>` : ''}<table><thead><tr><th style="width:4em">No.</th><th>お名前</th></tr></thead><tbody>${cells.map((c, i) => `<tr><td>${i + 1}</td><td>${c}</td></tr>`).join('')}</tbody></table></section>`;
     doPrint(h);
   });
 
