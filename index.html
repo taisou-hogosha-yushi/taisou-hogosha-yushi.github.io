@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Shippori+Mincho+B1:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261221a">
+<link rel="stylesheet" href="style.css?v=20261227a">
 <style id="pgsize">@page{size:A4 portrait;margin:14mm 12mm}</style>
 <script>/* 取りまとめ役が隠した欄：前に見た印があれば先に付け、無ければ受け口の返事（4秒まで）を待つ間だけ上のボタンを伏せる（一瞬だけ出て消えるのを防ぐ） */try{var v=JSON.parse(localStorage.getItem('taisou-vis')||'null'),h=document.documentElement;if(v){if(v.s)h.classList.add('no-sign');if(v.v)h.classList.add('no-sv')}else{h.classList.add('vis-wait');setTimeout(function(){h.classList.remove('vis-wait')},4000)}}catch(e){}</script>
 <script>/* 管理画面を再読み込みした時、開き直すまで表の頁を見せない（25秒たつ・台本が止まった時は外す） */try{if(sessionStorage.getItem('taisou-ad')){var d=document.documentElement;d.classList.add('admin-wait');setTimeout(function(){d.classList.remove('admin-wait')},25000);addEventListener('error',function(){d.classList.remove('admin-wait')})}}catch(e){}</script>
@@ -229,6 +229,19 @@
     <h3 class="ad-part">アンケート</h3>
     <div class="charts" id="c-sv"></div>
     <div id="c-free"></div>
+    <details class="ad-sec mz" id="mz-sec">
+      <summary><span class="mz-t"><b class="mz-h">集計の PDF のお名前のモザイク</b><span class="mz-now" id="mz-now"></span><small class="mz-hint">※プルダウン（タップで開きます・押すとすぐ保存します）</small></span><i class="mz-arr" aria-hidden="true"></i></summary>
+      <p class="mz-st" id="mz-st"></p>
+      <div class="mz-all"><button type="button" class="btn mz-go" data-all="1">全員にかける</button><button type="button" class="btn mz-go" data-all="0">全員外す</button></div>
+      <label class="set-chk"><input type="checkbox" id="mz-list"><span>最後の「ご回答いただいた方」の一覧にもかける</span></label>
+      <p class="vis-msg" id="mz-msg" aria-live="polite" hidden></p>
+      <details class="mz-each" id="mz-each">
+        <summary>お一人ずつ決める<span id="mz-n"></span></summary>
+        <input type="search" id="mz-q" placeholder="お名前で探す" autocomplete="off" enterkeyhint="search">
+        <ul class="mz-ul" id="mz-ul"></ul>
+      </details>
+      <p class="ad-note">「アンケート集計の PDF」に出るお名前（ご意見の後ろと、最後の一覧）を、灰色の升目に置き換えます。PDF にお名前の字は残りません。この画面の中と、ほかの PDF（署名簿・アンケートの答え）はお名前のままです。「全員に…」を押すと、お一人ずつ決めた分もそろいます。後から答えた方は、「全員に…」で決めた方に入ります。</p>
+    </details>
     <div class="near">
       <p class="near-h"><b>アンケートの PDF</b><em class="og-t give">提出用</em><small>いちばん下の「PDF・データ」と同じ物です</small></p>
       <div class="outs"><button type="button" class="btn solid" data-go="o-sum">アンケート集計の PDF</button></div>
@@ -297,7 +310,7 @@
             <button type="button" class="btn solid" id="o-sign1">署名簿の PDF：1回目の分<small></small></button>
             <button type="button" class="btn solid" id="o-sign2">署名簿の PDF：追加の分<small></small></button>
           </div>
-          <button type="button" class="btn solid" id="o-sum">アンケート集計の PDF<small>問いごとの数と割合・ご意見（「載せない」は外す）・答えた方のお名前</small></button>
+          <button type="button" class="btn solid" id="o-sum">アンケート集計の PDF<small>問いごとの数と割合・ご意見（「載せない」は外す）・答えた方のお名前（モザイクは設定どおり）</small></button>
         </div>
       </div>
       <div class="og">
@@ -357,6 +370,6 @@
   <iframe id="guide-f" title="使い方の手引き" hidden></iframe>
 </div>
 <div id="print"></div>
-<script src="app.js?v=20261221a"></script>
+<script src="app.js?v=20261227a"></script>
 </body>
 </html>
